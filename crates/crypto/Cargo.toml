@@ -14,7 +14,7 @@ default = []
 # Mode A / non-AWS builds never resolve aws-sdk-kms via this crate.
 # aws-smithy-mocks + test-util are included so tests/aws_kms.rs (required-features)
 # can drive Encrypt/Decrypt without listing those crates in always-on [dev-dependencies]
-# (which would break MSRV 1.91.1 CI via cargo clippy --all-targets).
+# (which would put them on every clippy --all-targets run).
 # Caller constructs KmsClient and provides the async runtime; aws-config/tokio
 # are not feature deps (tokio stays in [dev-dependencies] for #[tokio::test]).
 aws-kms = ["dep:aws-sdk-kms", "dep:aws-smithy-mocks", "dep:serde_json"]

@@ -8,7 +8,7 @@ For a manufacturer of that software.
 
 [![CI](https://github.com/SynapticFour/Solum/actions/workflows/ci.yml/badge.svg)](https://github.com/SynapticFour/Solum/actions/workflows/ci.yml)
 [![License: BUSL-1.1](https://img.shields.io/badge/License-BUSL-1.1-blue.svg)](LICENSE)
-[![Rust 1.91.1](https://img.shields.io/badge/rust-1.91.1-orange.svg)](rust-toolchain.toml)
+[![Rust 1.100](https://img.shields.io/badge/rust-1.100-orange.svg)](rust-toolchain.toml)
 
 GitHub may label this Other. The SPDX identifier is BUSL-1.1.
 
@@ -33,7 +33,7 @@ GitHub may label this Other. The SPDX identifier is BUSL-1.1.
 
 ## Quick start
 
-Prerequisites: Rust 1.91.1, pinned in `rust-toolchain.toml`, and libsodium. On macOS that library is `brew install libsodium`. On Debian it is the `libsodium-dev` package.
+Prerequisites: Rust 1.100, pinned in `rust-toolchain.toml`, and libsodium. On macOS that library is `brew install libsodium`. On Debian it is the `libsodium-dev` package.
 
 ```bash
 make prove

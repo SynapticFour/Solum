@@ -1,6 +1,6 @@
 # Getting started
 
-**Prerequisites:** Rust 1.91.1 (`rust-toolchain.toml`) and **libsodium** (e.g. `brew install libsodium` on macOS, `apt install libsodium-dev` on Linux). `ferrum-core` is git-pinned (`crates/crypto` + `config/ci/ferrum-revision.txt`). For a local Ferrum sibling checkout, see `.cargo/config.toml.example`.
+**Prerequisites:** Rust 1.100 (`rust-toolchain.toml`) and **libsodium** (e.g. `brew install libsodium` on macOS, `apt install libsodium-dev` on Linux). `ferrum-core` is git-pinned (`crates/crypto` + `config/ci/ferrum-revision.txt`). For a local Ferrum sibling checkout, see `.cargo/config.toml.example`.
 
 ## Zero-risk proof
 

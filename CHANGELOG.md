@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Toolchain is rustc 1.100. `ferrum-core` 0.3.18 declares that rust-version. rustc 1.91.1 cannot compile the pin.
 - **Release SBOM.** `cargo-cyclonedx` 0.5.9 is pinned (`--version 0.5.9 --locked`). It has no `--workspace` or `--output-file` flag. `cargo cyclonedx --format json` writes one file per workspace member. The release attaches `solum-core.cdx.json` and `solum-sidecar.cdx.json`, the two crates whose binaries ship. A failed SBOM job does not create the GitHub Release.
 
 ## [0.1.1] - 2026-10-03

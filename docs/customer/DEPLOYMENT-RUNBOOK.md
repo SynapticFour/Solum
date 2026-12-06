@@ -25,7 +25,7 @@ From the repository README / contributing docs:
 
 | Requirement | Notes |
 |-------------|--------|
-| Rust **1.91.1** | Via `rust-toolchain.toml` / rustup |
+| Rust **1.100** | Via `rust-toolchain.toml` / rustup |
 | **libsodium** development library | Required by Crypt4GH (e.g. `brew install libsodium` on macOS, `apt install libsodium-dev` on Linux) |
 | Git checkout of Solum | Prefer a **baseline tag** listed in [BASELINE.md](../BASELINE.md) for reproducible pilots |
 
