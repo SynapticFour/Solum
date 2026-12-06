@@ -1548,6 +1548,7 @@ fn require_fhir_bound_to_subject(
     }
 }
 
+#[allow(clippy::result_large_err)]
 async fn require_ehr_bound_to_subject(
     state: &AppState,
     subject: &str,
@@ -1610,6 +1611,7 @@ async fn upsert_subject_ehr_link(
         .map_err(|e| e.to_string())
 }
 
+#[allow(clippy::result_large_err)]
 async fn authorize_cdr_write_consented(
     state: &AppState,
     actor: &SolumActor,
@@ -1623,6 +1625,7 @@ async fn authorize_cdr_write_consented(
         .map_err(map_solum_err)
 }
 
+#[allow(clippy::result_large_err)]
 async fn authorize_cdr_read_consented(
     state: &AppState,
     actor: &SolumActor,
