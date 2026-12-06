@@ -32,11 +32,11 @@ crypt4gh = "0.4.1"
 zeroize = { version = "1.8", features = ["derive"] }
 
 # Pin must stay in sync with config/ci/ferrum-revision.txt (full git SHA).
-ferrum-core = { git = "https://github.com/SynapticFour/Ferrum.git", rev = "2bd147c99735866ac9cfb530f62ef984c8efce8b" }
+ferrum-core = { git = "https://github.com/SynapticFour/Ferrum.git", rev = "df8c113e4c136754a54a755e6937c2c4cd4872ad" }
 
 # Feature-gated AWS KMS client (symmetric Encrypt/Decrypt of 32-byte seeds).
 # test-util: only pulled when aws-kms is enabled (for smithy mocks in tests/aws_kms.rs).
-aws-sdk-kms = { version = "1", optional = true, default-features = false, features = ["behavior-version-latest", "rt-tokio", "rustls", "test-util"] }
+aws-sdk-kms = { version = "1", optional = true, default-features = false, features = ["behavior-version-latest", "rt-tokio", "default-https-client", "test-util"] }
 aws-smithy-mocks = { version = "0.2", optional = true }
 serde_json = { workspace = true, optional = true }
 
