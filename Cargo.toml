@@ -23,7 +23,7 @@ version = "0.1.1"
 edition = "2021"
 license = "BUSL-1.1"
 repository = "https://github.com/SynapticFour/Solum"
-rust-version = "1.91.1"
+rust-version = "1.100"
 authors = ["Synaptic Four <contact@synapticfour.com>"]
 # Internal workspace only — not published to crates.io (enables cargo-deny allow-wildcard-paths).
 publish = false

@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: dtolnay/rust-toolchain@1.91.1
+      - uses: dtolnay/rust-toolchain@1.100
         with:
           components: rustfmt, clippy
       - name: Cache cargo
@@ -51,7 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: dtolnay/rust-toolchain@1.91.1
+      - uses: dtolnay/rust-toolchain@1.100
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
@@ -66,15 +66,15 @@ jobs:
           cargo run --quiet -- keygen --sk tests/testfiles/bob.sec --pk tests/testfiles/bob.pub --nocrypt --force
           cargo run --quiet -- keygen --sk tests/testfiles/alice.sec --pk tests/testfiles/alice.pub --nocrypt --force
           cargo test -- --test-threads 1
-      # ferrum-storage and aws-kms pull aws-sdk-* which require rustc ≥ 1.94.1
-      - uses: dtolnay/rust-toolchain@1.94.1
+      # ferrum-core 0.3.18 requires rustc 1.100.
+      - uses: dtolnay/rust-toolchain@1.100
       - name: ferrum-storage-backend tests
         env:
-          RUSTUP_TOOLCHAIN: "1.94.1"
+          RUSTUP_TOOLCHAIN: "1.100"
         run: cargo test --locked -p solum-core --features ferrum-storage-backend --lib
       - name: aws-kms mocked tests
         env:
-          RUSTUP_TOOLCHAIN: "1.94.1"
+          RUSTUP_TOOLCHAIN: "1.100"
         run: |
           cargo test --locked -p solum-crypto --features aws-kms --test aws_kms
           cargo check -p solum-core --features aws-kms

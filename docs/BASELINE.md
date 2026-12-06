@@ -102,7 +102,7 @@ Feature `aws-kms` on `solum-core` / `solum-sidecar` (and `solum-crypto`):
 - Sidecar: `--wrapped-keys-dir` / `SOLUM_SIDECAR_WRAPPED_KEYS_DIR`
 - Custody remains `CustomerHeld` with `provider=aws-kms`
 - Credentials via env (`AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` [+ optional session token]) — not full IRSA/`aws-config` chain (MSRV posture)
-- Build/test this feature with **rustc ≥ 1.94.1** (AWS SDK); default Solum MSRV **1.91.1** builds stay AWS-free
+- Build/test this feature with **rustc ≥ 1.94.1** (AWS SDK); default Solum MSRV **1.100** builds stay AWS-free
 - Honesty: envelope unwrap into process memory (`ZeroizeOnDrop`); **not** HSM/TEE/FIPS certification; mocked tests only in CI (`cargo test -p solum-crypto --features aws-kms --test aws_kms`)
 
 ### HELIOS live signing — deferred
@@ -173,7 +173,7 @@ Note: `docs/roadmap.md` stage-1 bullet still says “actual field-level encrypti
 ```bash
 git fetch origin tag stage1-baseline-sidecar-custody-2026-08-01
 git checkout stage1-baseline-sidecar-custody-2026-08-01
-# Prerequisites: Rust 1.91.1 (rust-toolchain.toml) and libsodium
+# Prerequisites: Rust 1.100 (rust-toolchain.toml) and libsodium
 # (e.g. brew install libsodium / apt install libsodium-dev)
 ./scripts/verify.sh
 ```
