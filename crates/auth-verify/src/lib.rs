@@ -335,10 +335,9 @@ mod tests {
     use super::*;
     use base64::Engine;
     use jsonwebtoken::{encode, EncodingKey, Header};
-    use rand::rngs::OsRng;
     use rsa::pkcs8::{EncodePrivateKey, LineEnding};
     use rsa::traits::PublicKeyParts;
-    use rsa::{RsaPrivateKey, RsaPublicKey};
+    use rsa::{PrivateKey as RsaPrivateKey, PublicKey as RsaPublicKey};
     use serde_json::json;
     use sha2::{Digest, Sha256};
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -355,7 +354,7 @@ mod tests {
     }
 
     fn mint_rsa_material() -> TestKey {
-        let mut rng = OsRng;
+        let mut rng = getrandom::SysRng;
         let private = RsaPrivateKey::new(&mut rng, 2048).expect("rsa key");
         let public = RsaPublicKey::from(&private);
         let pem = private
@@ -364,10 +363,12 @@ mod tests {
             .to_string();
         let encoding = EncodingKey::from_rsa_pem(pem.as_bytes()).expect("encoding key");
 
-        let n = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(public.n().to_bytes_be());
-        let e = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(public.e().to_bytes_be());
+        let n = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(public.n().to_be_bytes_trimmed_vartime());
+        let e = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(public.e().to_be_bytes_trimmed_vartime());
         let kid = base64::engine::general_purpose::URL_SAFE_NO_PAD
-            .encode(Sha256::digest(public.n().to_bytes_be()));
+            .encode(Sha256::digest(public.n().to_be_bytes_trimmed_vartime()));
 
         let jwks_json = json!({
             "keys": [{
@@ -575,7 +576,7 @@ mod tests {
                 "sub": "alice",
                 "exp": t + 3600,
             }),
-            &EncodingKey::from_secret(b"test-hmac-secret"),
+            &EncodingKey::from_secret(b"test-hmac-secret").expect("test hmac key"),
         )
         .unwrap();
 

@@ -50,23 +50,9 @@ Prior freeze Kurzfassung (2026-08-05 / `3742851`) omitted here — see git histo
 
 ## Bewusst akzeptierte Risiken
 
-### RUSTSEC-2023-0071 (`rsa` / Marvin Attack)
+### RUSTSEC-2023-0071 and the rustls 0.21 line
 
-From [`deny.toml`](../deny.toml) `[advisories].ignore` and [LICENSE-COMPATIBILITY.md](../LICENSE-COMPATIBILITY.md):
-
-- **ID:** RUSTSEC-2023-0071
-- **Reason (deny.toml):** Same rsa advisory via two jsonwebtoken paths: (1) transitive jsonwebtoken ← ferrum-core (RSA-signed JWT verification); (2) direct jsonwebtoken dependency of solum-auth-verify (rust_crypto feature, RS256 path). Not via solum-crypto's own Crypt4GH field encryption. No new risk — one advisory ID, two reference sources. No upstream fix available yet. Tracked upstream in Ferrum; revisit when ferrum-core migrates away from RSA-based JWT or a patched rsa crate ships. See LICENSE-COMPATIBILITY.md / this entry for the accepted-risk record.
-- **Revisit when:** `ferrum-core` migrates away from RSA-based JWT, or a patched `rsa` crate ships — then drop the ignore and re-run `cargo deny check advisories`.
-
-### RUSTSEC-2026-0104 (`rustls-webpki` / CRL parse panic)
-
-From [`deny.toml`](../deny.toml) `[advisories].ignore` and [LICENSE-COMPATIBILITY.md](../LICENSE-COMPATIBILITY.md):
-
-- **ID:** RUSTSEC-2026-0104
-- **Reason (deny.toml):** CRL-parse panic in `rustls-webpki` 0.101.7 via `rustls` 0.21.12 ← `aws-smithy-http-client` (AWS SDK KMS/S3/STS used by `solum-crypto` and `ferrum-storage`). Workspace already has patched `rustls-webpki` 0.103.15 on the `rustls` 0.23.45 path; `rustls` 0.21 cannot take 0.103. Not reachable until a CRL is parsed, and only on the AWS TLS stack.
-- **Revisit when:** `aws-smithy-http-client` / `aws-sdk-*` drop `rustls` 0.21 — then drop the ignore and re-run `cargo deny check advisories`.
-
-Same lockfile pin also currently requires ignoring [RUSTSEC-2026-0098](https://rustsec.org/advisories/RUSTSEC-2026-0098) and [RUSTSEC-2026-0099](https://rustsec.org/advisories/RUSTSEC-2026-0099) (name-constraint bugs in `rustls-webpki` 0.101.7). Same blast radius and revisit condition.
+Resolved. `jsonwebtoken` is 12, `rsa` is 0.10, Ferrum is tag v0.3.18, and the AWS client feature is `default-https-client` (`rustls` 0.23). Those ignores are gone. `h2` 0.3.27 remains, because AWS test-util still enables hyper 0.14 and that line has no patch. See [LICENSE-COMPATIBILITY.md](../LICENSE-COMPATIBILITY.md).
 
 ### Gitleaks allowlist — Crypt4GH PEM armor headers
 

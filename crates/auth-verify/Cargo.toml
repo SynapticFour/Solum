@@ -16,7 +16,7 @@ http = ["dep:reqwest"]
 
 [dependencies]
 # Same major line as ferrum-core's jsonwebtoken pin (RSA/EC JWT verify).
-jsonwebtoken = { version = "10", features = ["rust_crypto"] }
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 thiserror.workspace = true
@@ -25,6 +25,6 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 
 [dev-dependencies]
 base64 = "0.22"
-rand = "0.8"
-rsa = { version = "0.9", features = ["pem"] }
+getrandom = { version = "0.4", features = ["sys_rng"] }
+rsa = "0.10"
 sha2.workspace = true

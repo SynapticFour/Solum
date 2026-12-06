@@ -687,23 +687,24 @@ fn mint_rsa_jwks_and_token_claims(
 ) -> (PathBuf, String, tempfile::TempDir) {
     use base64::Engine;
     use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
-    use rand::rngs::OsRng;
     use rsa::pkcs8::{EncodePrivateKey, LineEnding};
     use rsa::traits::PublicKeyParts;
-    use rsa::{RsaPrivateKey, RsaPublicKey};
+    use rsa::{PrivateKey as RsaPrivateKey, PublicKey as RsaPublicKey};
     use serde_json::json;
     use sha2::{Digest, Sha256};
 
     let dir = tempdir().unwrap();
-    let mut rng = OsRng;
+    let mut rng = getrandom::SysRng;
     let private = RsaPrivateKey::new(&mut rng, 2048).unwrap();
     let public = RsaPublicKey::from(&private);
     let pem = private.to_pkcs8_pem(LineEnding::LF).unwrap().to_string();
     let encoding = EncodingKey::from_rsa_pem(pem.as_bytes()).unwrap();
-    let n = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(public.n().to_bytes_be());
-    let e = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(public.e().to_bytes_be());
+    let n = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .encode(public.n().to_be_bytes_trimmed_vartime());
+    let e = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .encode(public.e().to_be_bytes_trimmed_vartime());
     let kid = base64::engine::general_purpose::URL_SAFE_NO_PAD
-        .encode(Sha256::digest(public.n().to_bytes_be()));
+        .encode(Sha256::digest(public.n().to_be_bytes_trimmed_vartime()));
     let jwks = json!({
         "keys": [{
             "kty": "RSA",
@@ -729,23 +730,24 @@ fn mint_rsa_jwks_and_two_tokens(
 ) -> (PathBuf, String, String, tempfile::TempDir) {
     use base64::Engine;
     use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
-    use rand::rngs::OsRng;
     use rsa::pkcs8::{EncodePrivateKey, LineEnding};
     use rsa::traits::PublicKeyParts;
-    use rsa::{RsaPrivateKey, RsaPublicKey};
+    use rsa::{PrivateKey as RsaPrivateKey, PublicKey as RsaPublicKey};
     use serde_json::json;
     use sha2::{Digest, Sha256};
 
     let dir = tempdir().unwrap();
-    let mut rng = OsRng;
+    let mut rng = getrandom::SysRng;
     let private = RsaPrivateKey::new(&mut rng, 2048).unwrap();
     let public = RsaPublicKey::from(&private);
     let pem = private.to_pkcs8_pem(LineEnding::LF).unwrap().to_string();
     let encoding = EncodingKey::from_rsa_pem(pem.as_bytes()).unwrap();
-    let n = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(public.n().to_bytes_be());
-    let e = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(public.e().to_bytes_be());
+    let n = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .encode(public.n().to_be_bytes_trimmed_vartime());
+    let e = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .encode(public.e().to_be_bytes_trimmed_vartime());
     let kid = base64::engine::general_purpose::URL_SAFE_NO_PAD
-        .encode(Sha256::digest(public.n().to_bytes_be()));
+        .encode(Sha256::digest(public.n().to_be_bytes_trimmed_vartime()));
     let jwks = json!({
         "keys": [{
             "kty": "RSA",
