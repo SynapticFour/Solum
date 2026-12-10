@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- **Security: `serde_json` 1.0.157.** Closes RUSTSEC-2026-0649, RUSTSEC-2026-0650, and RUSTSEC-2026-0659 (RawValue validation, nesting depth, map-key error text). Lockfile only.
+## [0.1.2] - 2026-12-10
+
+- **Security: `serde_json` 1.0.157.** Closes RUSTSEC-2026-0649, RUSTSEC-2026-0650, and RUSTSEC-2026-0659 (RawValue validation, nesting depth, map-key error text). The sidecar image for this tag is built from this lockfile.
 - Toolchain is rustc 1.100. `ferrum-core` 0.3.18 declares that rust-version. rustc 1.91.1 cannot compile the pin.
 - **Release SBOM.** `cargo-cyclonedx` 0.5.9 is pinned (`--version 0.5.9 --locked`). It has no `--workspace` or `--output-file` flag. `cargo cyclonedx --format json` writes one file per workspace member. The release attaches `solum-core.cdx.json` and `solum-sidecar.cdx.json`, the two crates whose binaries ship. A failed SBOM job does not create the GitHub Release.
 

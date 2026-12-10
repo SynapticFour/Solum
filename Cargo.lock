@@ -3850,7 +3850,7 @@ dependencies = [
 
 [[package]]
 name = "solum-audit"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "serde",
@@ -3862,7 +3862,7 @@ dependencies = [
 
 [[package]]
 name = "solum-auth-verify"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.4.3",
@@ -3878,14 +3878,14 @@ dependencies = [
 
 [[package]]
 name = "solum-connectors"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "thiserror 1.0.69",
 ]
 
 [[package]]
 name = "solum-consent"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "serde",
@@ -3898,7 +3898,7 @@ dependencies = [
 
 [[package]]
 name = "solum-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "assert_cmd",
  "chrono",
@@ -3921,7 +3921,7 @@ dependencies = [
 
 [[package]]
 name = "solum-crypto"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "aws-sdk-kms",
  "aws-smithy-mocks",
@@ -3939,7 +3939,7 @@ dependencies = [
 
 [[package]]
 name = "solum-example-ferrum-companion"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "crypt4gh",
  "ferrum-storage",
@@ -3952,7 +3952,7 @@ dependencies = [
 
 [[package]]
 name = "solum-example-fhir-ips-export"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde_json",
  "solum-fhir",
@@ -3960,7 +3960,7 @@ dependencies = [
 
 [[package]]
 name = "solum-fhir"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -3972,7 +3972,7 @@ dependencies = [
 
 [[package]]
 name = "solum-identity"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -3983,7 +3983,7 @@ dependencies = [
 
 [[package]]
 name = "solum-openehr"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "axum",
  "reqwest",
@@ -3995,7 +3995,7 @@ dependencies = [
 
 [[package]]
 name = "solum-profiles"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -4006,7 +4006,7 @@ dependencies = [
 
 [[package]]
 name = "solum-sidecar"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "axum",
  "base64 0.22.1",
