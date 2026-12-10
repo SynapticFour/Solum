@@ -1,6 +1,8 @@
 # Solum
 
-Solum records consent, checks whether access to a field is allowed, and writes an audit log. It runs as its own program beside the practice, clinic, or health-information system a manufacturer already ships.
+Solum decides, when someone asks, whether this person may see this patient's data for this purpose right now. Without a valid consent, nothing is returned. Every attempt, allowed or refused, is written into a log that shows a later change.
+
+It records that consent, checks whether access to a field is allowed, and writes the log. It runs as its own program beside the practice, clinic, or health-information system a manufacturer already ships.
 
 For a manufacturer of that software.
 
