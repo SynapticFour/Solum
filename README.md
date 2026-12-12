@@ -51,7 +51,7 @@ You should see `ok: profile 'eu-ehds' (jurisdiction EU) matches runtime configur
 
 `SOLUM_STORAGE_REGION=us-east-1` with the same profile exits non-zero and prints `fatal:` and the error. These commands do not leave a server running.
 
-A longer path that needs another repository: [Solum-Demo](https://github.com/SynapticFour/Solum-Demo), then `make up` and `make smoke-ci`. That path needs Docker. It follows Solum tag v0.1.0, which is not this repository's default branch.
+A longer path that needs another repository: [Solum-Demo](https://github.com/SynapticFour/Solum-Demo), then `make up` and `make smoke-ci`. That path needs Docker. It follows Solum tag v0.1.2, which is not this repository's default branch.
 
 ## Documentation
 
