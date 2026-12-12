@@ -122,36 +122,29 @@ fn derive_key(
 	rounds: Option<u32>,
 	dklen: usize,
 ) -> Result<Vec<u8>, Crypt4GHError> {
-	let mut output = vec![0_u8; dklen];
+	let salt = salt
+		.filter(|value| !value.is_empty())
+		.ok_or_else(|| Crypt4GHError::UnsupportedKdf("KDF salt is required".into()))?;
+	if dklen == 0 {
+		return Err(Crypt4GHError::UnsupportedKdf("derived key length is 0".into()));
+	}
+	// CSPRNG prefill, then the KDF overwrites every byte. A zero-filled buffer
+	// was flowing into both the cipher key and the IV.
+	let mut output = randombytes(dklen);
 
 	match alg {
 		"scrypt" => {
 			let params = ScryptParams::new(14, 8, 1, dklen)
 				.map_err(|e| Crypt4GHError::UnsupportedKdf(e.to_string()))?;
-			scrypt(
-				passphrase.as_bytes(),
-				&salt.unwrap_or_else(|| {
-					log::warn!("Using default salt = [0_u8; 8]");
-					vec![0_u8; 0]
-				}),
-				&params,
-				&mut output,
-			)
-			.map_err(|e| Crypt4GHError::UnsupportedKdf(e.to_string()))?;
+			scrypt(passphrase.as_bytes(), &salt, &params, &mut output)
+				.map_err(|e| Crypt4GHError::UnsupportedKdf(e.to_string()))?;
 		},
 		"bcrypt" => {
-			let _ = bcrypt_pbkdf(
-				passphrase.as_bytes(),
-				&salt.unwrap_or_else(|| {
-					log::warn!("Using default salt = [0_u8; 8]");
-					vec![0_u8; 0]
-				}),
-				rounds.unwrap_or_else(|| {
-					log::warn!("Using default rounds = 0");
-					0
-				}),
-				&mut output,
-			);
+			let rounds = rounds.filter(|count| *count > 0).ok_or_else(|| {
+				Crypt4GHError::UnsupportedKdf("bcrypt rounds must be non-zero".into())
+			})?;
+			bcrypt_pbkdf(passphrase.as_bytes(), &salt, rounds, &mut output)
+				.map_err(|e| Crypt4GHError::UnsupportedKdf(e.to_string()))?;
 		},
 		"pbkdf2_hmac_sha256" => unimplemented!(),
 		unsupported_alg => return Err(Crypt4GHError::UnsupportedKdf(unsupported_alg.into())),
