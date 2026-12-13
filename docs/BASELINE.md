@@ -60,6 +60,7 @@ From [`.gitleaks.toml`](../.gitleaks.toml) (`private-key` rule allowlist, `condi
 
 - **What:** Regex `-----BEGIN CRYPT4GH (PUBLIC|PRIVATE) KEY-----` only when path is `third_party/crypt4gh/src/keys.rs`.
 - **Reason:** Static PEM armor string literals in `generate_keys()` write path — not embedded key material; identical to upstream EGA-archive/crypt4gh-rust armor headers.
+- **Still needed:** `third_party/crypt4gh` was removed on 2026-12-13 (crypt4gh comes from [SynapticFour/crypt4gh-rs](https://github.com/SynapticFour/crypt4gh-rs)), but gitleaks scans history and the literal is in earlier commits.
 - **Revisit when:** Upstream crypt4gh key format / keygen writing changes, or gitleaks `private-key` rule no longer matches these literals — then re-scan and tighten or remove the allowlist.
 
 ### Kenya profile — provisional (counsel still required)

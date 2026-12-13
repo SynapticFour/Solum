@@ -257,8 +257,8 @@ impl EphemeralTestKeyProvider {
             key_ref = %key_ref.id,
             "EphemeralTestKeyProvider::generate_test_keypair — never for regulated production"
         );
-        let privkey = generate_private_key();
-        let pubkey = get_public_key_from_private_key(&privkey)
+        let privkey = generate_private_key().map_err(|e| CryptoError::Provider(e.to_string()))?;
+        let pubkey = get_public_key_from_private_key(&privkey[..32])
             .map_err(|e| CryptoError::Provider(e.to_string()))?;
         self.keys.insert(
             key_ref.id,
@@ -295,8 +295,8 @@ impl Crypt4ghKeyProvider for EphemeralTestKeyProvider {
 /// or the CLI `--keypair` file). This is not [`EphemeralTestKeyProvider`]
 /// custody: the bytes leave Solum under operator control.
 pub fn generate_operator_keypair() -> Result<(Vec<u8>, Vec<u8>), CryptoError> {
-    let privkey = generate_private_key();
-    let pubkey = get_public_key_from_private_key(&privkey)
+    let privkey = generate_private_key().map_err(|e| CryptoError::Provider(e.to_string()))?;
+    let pubkey = get_public_key_from_private_key(&privkey[..32])
         .map_err(|e| CryptoError::Provider(e.to_string()))?;
     Ok((pubkey, privkey))
 }
@@ -392,7 +392,7 @@ pub fn decrypt_field(
 /// Encrypt plaintext for a single recipient public key (Ferrum-compatible).
 fn encrypt_crypt4gh(recipient_pubkey: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, CryptoError> {
     let mut keys = HashSet::new();
-    keys.insert(recipient_keys_from_pubkey(recipient_pubkey));
+    keys.insert(recipient_keys_from_pubkey(recipient_pubkey)?);
     let mut reader = Cursor::new(plaintext);
     let mut writer = Vec::new();
     encrypt(&keys, &mut reader, &mut writer, 0, None)
@@ -410,13 +410,13 @@ fn decrypt_crypt4gh(keys: &[Keys], ciphertext: &[u8]) -> Result<Vec<u8>, CryptoE
 
 /// Build recipient `Keys` with a fresh ephemeral sender private key — required
 /// by crypt4gh-rust for header packets (same lesson as Ferrum).
-fn recipient_keys_from_pubkey(pubkey: &[u8]) -> Keys {
-    let ephemeral = generate_private_key();
-    Keys {
+fn recipient_keys_from_pubkey(pubkey: &[u8]) -> Result<Keys, CryptoError> {
+    let ephemeral = generate_private_key().map_err(|e| CryptoError::Provider(e.to_string()))?;
+    Ok(Keys {
         method: 0,
         privkey: ephemeral[..32].to_vec(),
         recipient_pubkey: pubkey.to_vec(),
-    }
+    })
 }
 
 #[cfg(test)]
@@ -437,8 +437,8 @@ mod tests {
 
     fn customer_provider_with_fresh_keypair(key_ref: &KeyRef) -> CustomerHeldKeyProvider {
         // Customer generates keys outside Solum; tests simulate that with crypt4gh helpers.
-        let privkey = generate_private_key();
-        let pubkey = get_public_key_from_private_key(&privkey).unwrap();
+        let privkey = generate_private_key().unwrap();
+        let pubkey = get_public_key_from_private_key(&privkey[..32]).unwrap();
         let mut provider = CustomerHeldKeyProvider::new();
         provider
             .register_customer_keypair(key_ref.clone(), pubkey, privkey)

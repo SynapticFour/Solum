@@ -58,4 +58,4 @@ unknown-git      = "deny"
 allow-registry   = ["https://github.com/rust-lang/crates.io-index"]
 # Git-pinned ferrum-core (Lab Kit / CI). Unmatched locally when `.cargo/config.toml`
 # path-patches Ferrum; keep for clean clones without the path override.
-allow-git        = ["https://github.com/SynapticFour/Ferrum.git"]
+allow-git        = ["https://github.com/SynapticFour/Ferrum.git", "https://github.com/SynapticFour/crypt4gh-rs"]

@@ -12,7 +12,7 @@ Crypt4GH is a **universal envelope encryption scheme** (X25519 header packets + 
 
 | Layer | Owner |
 |-------|--------|
-| Crypt4GH format + SynapticFour `crypt4gh` fork (no `rust-crypto`) | Vendored at [`third_party/crypt4gh`](../third_party/crypt4gh) (same lineage as Ferrum). Upstream crypt4gh 0.4.1, Apache-2.0. Author statements found in that tree: `Roberto <roberto.ariosa@crg.eu>` and `EGA-CRG System Developers`. See [NOTICE](../third_party/crypt4gh/NOTICE). |
+| Crypt4GH format + SynapticFour `crypt4gh` fork (RustCrypto, no `rust-crypto`, no libsodium) | [SynapticFour/crypt4gh-rs](https://github.com/SynapticFour/crypt4gh-rs), pinned by revision in the workspace `[patch.crates-io]` (the same revision as Ferrum). Fork of EGA-archive/crypt4gh-rust, Apache-2.0. Author statements and changes: see its [NOTICE](https://github.com/SynapticFour/crypt4gh-rs/blob/main/NOTICE). |
 | Genomic DRS encrypt / re-wrap / proxy | [Ferrum `ferrum-crypt4gh`](https://github.com/SynapticFour/Ferrum/blob/main/docs/CRYPT4GH.md) |
 | Clinical category encrypt + custody policy | `solum-crypto` (`crypt4gh-v1` on [`EncryptedField`](../crates/crypto/src/lib.rs)) |
 
