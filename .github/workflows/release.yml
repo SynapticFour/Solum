@@ -14,6 +14,10 @@ on:
         description: "Create a GitHub Release from this run (false = dry-run artifacts only)"
         type: boolean
         default: false
+      tag:
+        description: "Existing v* tag to build and release (empty = the selected branch, dry-run only)"
+        type: string
+        default: ""
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -61,10 +65,18 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: dtolnay/rust-toolchain@1.100
         with:
           targets: ${{ matrix.target }}
+
+      # rust-toolchain.toml selects its own "1.100" toolchain, which does not
+      # have the cross target dtolnay installed (x86_64-apple-darwin on the
+      # arm64 macOS runner failed with "can't find crate for core").
+      - name: Add the target to the rust-toolchain.toml toolchain
+        run: rustup target add ${{ matrix.target }}
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
@@ -100,7 +112,8 @@ jobs:
     # needs implies success(). A failed sbom job skips this job, so a release
     # is not published without the SBOM files. Do not add always() here.
     if: >-
-      (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.create_release == 'true')
+      (startsWith(github.ref, 'refs/tags/v')
+        || (github.event.inputs.create_release == 'true' && startsWith(github.event.inputs.tag, 'v')))
       && needs.build-binaries.result == 'success'
       && needs.sbom.result == 'success'
     needs: [build-binaries, sbom]
@@ -108,6 +121,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.tag || github.ref }}
           fetch-depth: 0
 
       - name: Download binaries
@@ -134,6 +148,7 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
           fail_on_unmatched_files: true
           generate_release_notes: true
           body: |
@@ -158,6 +173,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: dtolnay/rust-toolchain@1.100
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
