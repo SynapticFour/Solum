@@ -15,8 +15,6 @@ members = [
     "examples/ferrum-companion",
     "examples/fhir-ips-export",
 ]
-# Vendored Crypt4GH fork is [patch.crates-io], not a workspace crate.
-exclude = ["third_party/crypt4gh"]
 
 [workspace.package]
 version = "0.1.2"
@@ -57,6 +55,7 @@ solum-auth-verify = { path = "crates/auth-verify" }
 solum-sidecar = { path = "crates/sidecar" }
 
 [patch.crates-io]
-# SynapticFour crypt4gh fork (same lineage as Ferrum/third_party/crypt4gh):
-# removes unmaintained rust-crypto (RUSTSEC-2022-0011). Keep in sync with Ferrum.
-crypt4gh = { path = "third_party/crypt4gh" }
+# Shared Crypt4GH library, the revision Ferrum, HelixTest, Helix and Synaptic
+# Core pin (fork of EGA-archive/crypt4gh-rust main, RustCrypto, no libsodium).
+# Applies to the whole graph, including the Ferrum crates pulled by git.
+crypt4gh = { git = "https://github.com/SynapticFour/crypt4gh-rs", rev = "8a0c712053ba2bc09ed5320d6f88bcbab39dbc29" }

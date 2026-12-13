@@ -179,8 +179,8 @@ fn crypt4gh_format_interop() -> Result<(), String> {
     let plain = b"patient-summary-shared-format-demo";
 
     // Key material via crypt4gh (the library Ferrum and Solum both use).
-    let privkey = generate_private_key();
-    let pubkey = get_public_key_from_private_key(&privkey)
+    let privkey = generate_private_key().map_err(|e| format!("generate key: {e}"))?;
+    let pubkey = get_public_key_from_private_key(&privkey[..32])
         .map_err(|e| format!("pubkey from privkey: {e}"))?;
 
     // --- Ferrum-side path: direct crypt4gh encrypt (genomic-object style) ---
@@ -241,7 +241,7 @@ fn crypt4gh_encrypt_for_pubkey(
     recipient_pubkey: &[u8],
     plaintext: &[u8],
 ) -> Result<Vec<u8>, String> {
-    let ephemeral = generate_private_key();
+    let ephemeral = generate_private_key().map_err(|e| format!("generate ephemeral key: {e}"))?;
     let mut recipients = HashSet::new();
     recipients.insert(Keys {
         method: 0,
