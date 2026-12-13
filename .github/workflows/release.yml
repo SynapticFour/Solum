@@ -159,13 +159,13 @@ jobs:
             **Keys:** use CustomerHeld `--keypair` / `--keys-dir` files for evaluations — see [DEPLOYMENT-RUNBOOK.md](docs/customer/DEPLOYMENT-RUNBOOK.md).
             **HELIOS:** audit export + external `helios solum-audit` / CLIN-ACCESS-001 ingest is productized — Solum does not embed HELIOS keys; see [helios.md](docs/helios.md) and HELIOS `docs/solum-ingest.md`.
             **SBOM:** `solum-core.cdx.json` and `solum-sidecar.cdx.json` (CycloneDX, cargo-cyclonedx 0.5.9) are attached to this release.
+          # *.sha256 already covers the SBOM checksums; listing them twice made
+          # two uploads of the same asset race and failed the release.
           files: |
             release-assets/*.tar.gz
             release-assets/*.sha256
             release-assets/solum-core.cdx.json
-            release-assets/solum-core.cdx.json.sha256
             release-assets/solum-sidecar.cdx.json
-            release-assets/solum-sidecar.cdx.json.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
