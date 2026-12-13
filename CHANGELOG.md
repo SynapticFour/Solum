@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-13
+
+Tag `v0.1.3`, cut for suite 2026.12. `ferrum-core` and `ferrum-storage` move to Ferrum tag v0.3.25 (from the v0.3.18 revision `df8c113`) with no Solum code change. `VERSIONS.lock` names Ferrum v0.3.25, ga4gh-infra-v0.2.15 and BRA v0.2.14 (it still named v0.3.2, v0.2.3 and v0.2.1). The crypt4gh-rs move and the CSPRNG key-buffer fix below are in this cut. `v0.1.2` is not retagged.
+
 - **Security: crypt4gh from the shared repository.** `[patch.crates-io]` pins [SynapticFour/crypt4gh-rs](https://github.com/SynapticFour/crypt4gh-rs) at the revision Ferrum, HelixTest, Helix and Synaptic Core pin, instead of the vendored `third_party/crypt4gh` (libsodium fork). That fork decrypted passphrase-protected private keys with `seal` instead of `open`, so a wrong passphrase gave a wrong key; Solum never loads key files, so the path was not reachable. `sodiumoxide` and `libsodium-sys` leave the lockfile, and CI, CodeQL and release no longer install libsodium. `generate_private_key()` now returns a `Result`, and `get_public_key_from_private_key` takes exactly the 32-byte secret (`&privkey[..32]`); the four call sites in `solum-crypto` and two in `ferrum-companion` are updated. `deny.toml` allows the new repository next to Ferrum. The gitleaks allowlist for the old `keys.rs` path stays, because gitleaks scans history.
 
 ## [0.1.2] - 2026-12-10
