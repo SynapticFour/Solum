@@ -58,4 +58,4 @@ solum-sidecar = { path = "crates/sidecar" }
 # Shared Crypt4GH library, the revision Ferrum, HelixTest, Helix and Synaptic
 # Core pin (fork of EGA-archive/crypt4gh-rust main, RustCrypto, no libsodium).
 # Applies to the whole graph, including the Ferrum crates pulled by git.
-crypt4gh = { git = "https://github.com/SynapticFour/crypt4gh-rs", rev = "8a0c712053ba2bc09ed5320d6f88bcbab39dbc29" }
+crypt4gh = { git = "https://github.com/SynapticFour/crypt4gh-rs", rev = "f0abd8b2dc2a02bca56dedb2124cedaeceb3db85" }
