@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-16
+
+Tag `v0.1.4`, for the suite 2026.12 update. Brings `main` into a tag: Ferrum v0.4.1, crypt4gh-rs v0.4.1-s4.3, the ecdsa fix and the release workflow fixes. No Solum API change.
+
 - **Ferrum v0.4.1 (suite 2026.12, updated 16 December 2026).** `ferrum-core` and `ferrum-storage` move to Ferrum tag v0.4.1 (`dfadea35`) with no Solum code change. `VERSIONS.lock` names Ferrum v0.4.1, ga4gh-infra-v0.2.16 and BRA v0.2.17. Solum uses those two crates only; Ferrum's ADR-042 path move (Ferrum-only HTTP endpoints under `/api/v1`) does not touch them.
+- **crypt4gh-rs v0.4.1-s4.3** (`9d690c4`, was s4.2 `f0abd8b`), the revision Ferrum v0.4.1 pins.
+- **Security: ecdsa 0.17.1** (RUSTSEC-2026-0675). P-521 prehash signing could disclose the private key; Solum gets `ecdsa` only through `p256` via `jsonwebtoken`. `Cargo.lock` only.
+- **Release workflow.** The x86_64-macOS build adds the cross target to the toolchain from `rust-toolchain.toml` (it failed on every tag v0.1.0–v0.1.3, so no tag had a GitHub Release with binaries). `workflow_dispatch` can release an existing `v*` tag, and each release asset is uploaded once.
 
 ## [0.1.3] - 2026-12-13
 
