@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Ferrum v0.4.1 (suite 2026.12, updated 16 December 2026).** `ferrum-core` and `ferrum-storage` move to Ferrum tag v0.4.1 (`dfadea35`) with no Solum code change. `VERSIONS.lock` names Ferrum v0.4.1, ga4gh-infra-v0.2.16 and BRA v0.2.17. Solum uses those two crates only; Ferrum's ADR-042 path move (Ferrum-only HTTP endpoints under `/api/v1`) does not touch them.
+
 ## [0.1.3] - 2026-12-13
 
 Tag `v0.1.3`, cut for suite 2026.12. `ferrum-core` and `ferrum-storage` move to Ferrum tag v0.3.25 (from the v0.3.18 revision `df8c113`) with no Solum code change. `VERSIONS.lock` names Ferrum v0.3.25, ga4gh-infra-v0.2.15 and BRA v0.2.14 (it still named v0.3.2, v0.2.3 and v0.2.1). The crypt4gh-rs move and the CSPRNG key-buffer fix below are in this cut. `v0.1.2` is not retagged.
