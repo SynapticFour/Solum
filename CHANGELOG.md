@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Ferrum v0.5.0 and crypt4gh-rs v0.4.1-s4.4.** `ferrum-core` / `ferrum-storage` move to Ferrum tag v0.5.0 (`32515ba`); Ferrum's breaking change in v0.5.0 removes deprecated HTTP paths and does not touch these crates. crypt4gh-rs s4.4 (`9bd5460`) fixes the library (full input on short reads, low-order keys refused, every key tried); Solum passes `None` for the whole input, so the new "empty span is an error" rule does not apply. No Solum code change.
+
 ## [0.1.4] - 2026-12-16
 
 Tag `v0.1.4`, for the suite 2026.12 update. Brings `main` into a tag: Ferrum v0.4.1, crypt4gh-rs v0.4.1-s4.3, the ecdsa fix and the release workflow fixes. No Solum API change.

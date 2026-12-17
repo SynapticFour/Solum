@@ -1262,7 +1262,7 @@ checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 [[package]]
 name = "crypt4gh"
 version = "0.4.1"
-source = "git+https://github.com/SynapticFour/crypt4gh-rs?rev=9d690c43998c3668bf55ed1da08f09be24b1714a#9d690c43998c3668bf55ed1da08f09be24b1714a"
+source = "git+https://github.com/SynapticFour/crypt4gh-rs?rev=9bd546078180fafe6fefb4c4c39b52a52db2d63e#9bd546078180fafe6fefb4c4c39b52a52db2d63e"
 dependencies = [
  "aes",
  "base64 0.23.1",
@@ -1590,8 +1590,8 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "ferrum-core"
-version = "0.4.1"
-source = "git+https://github.com/SynapticFour/Ferrum.git?rev=dfadea3536f58aabbded2d23b3940e0aced3ec36#dfadea3536f58aabbded2d23b3940e0aced3ec36"
+version = "0.5.0"
+source = "git+https://github.com/SynapticFour/Ferrum.git?rev=32515ba6d16c9d8b12ce6689f21c836a7c3e95c8#32515ba6d16c9d8b12ce6689f21c836a7c3e95c8"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1625,8 +1625,8 @@ dependencies = [
 
 [[package]]
 name = "ferrum-storage"
-version = "0.4.1"
-source = "git+https://github.com/SynapticFour/Ferrum.git?rev=dfadea3536f58aabbded2d23b3940e0aced3ec36#dfadea3536f58aabbded2d23b3940e0aced3ec36"
+version = "0.5.0"
+source = "git+https://github.com/SynapticFour/Ferrum.git?rev=32515ba6d16c9d8b12ce6689f21c836a7c3e95c8#32515ba6d16c9d8b12ce6689f21c836a7c3e95c8"
 dependencies = [
  "anyhow",
  "async-trait",
