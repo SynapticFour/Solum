@@ -41,7 +41,8 @@
 ## 4. Investigation
 
 - Reconstruct access from audit export (`solum-audit-helios-*` shapes)
-- Verify hash-chain continuity
+- Verify hash-chain continuity (`solum audit verify`) and compare `records` and `head` with copies kept elsewhere
+- Keep `*.head` and `*.torn.*` files: the latter hold half-written lines from an interrupted append
 - Check capability / org-IAM mappings
 - Track B: include EHRbase DB and backup integrity
 - Document whether plaintext could have existed only in process memory vs at rest

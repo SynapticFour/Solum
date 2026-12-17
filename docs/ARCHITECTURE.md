@@ -22,6 +22,7 @@ Both tracks share the same policy engine, consent model, audit chain, and Crypt4
 | `solum-fhir` | FHIR interchange (stage-1 emphasis; IPS export is incomplete where marked) |
 | `solum-openehr` | openEHR / EHRbase façade (Track B) |
 | `solum-consent` | Grant / revoke per `(subject, purpose)` with history |
+| `solum-chain` | Crash-safe JSONL appends and hash-chained logs with a head file, used by audit and consent |
 | `solum-audit` | Hash-chained, tamper-evident log; HELIOS-oriented **export** (signing is external) |
 | `solum-crypto` | Crypt4GH field envelopes (X25519 header + ChaCha20-Poly1305); git-pinned `ferrum-core` types |
 | `solum-identity` | Subject identifiers and org IAM bindings |
@@ -57,7 +58,7 @@ The realistic path is:
 
 - Track A: JSONL / file stores and operator-owned systems. Single-node. No HA in this repository.
 - Track B: EHRbase + Postgres as the CDR. Backup/restore is operator-run (`docs/H3-EHRBASE-BACKUP.md`).
-- Audit: append-only hash chain; tamper detection on read. HELIOS consumes an export file; this product does not live-sign to HELIOS.
+- Audit: append-only hash chain; tamper detection on read, with a head file against truncation and replacement. HELIOS consumes an export file; this product does not live-sign to HELIOS.
 
 ## HTTP sidecar
 

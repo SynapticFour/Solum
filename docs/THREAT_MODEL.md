@@ -65,7 +65,7 @@ Solum is a **clinical-data compliance layer**: jurisdiction profiles, fail-close
 | Insider with host access | Dump keys / DB | CustomerHeld + host controls; IR |
 | Profile misconfiguration | Soft-open residency/consent | Pilot profiles require `SOLUM_STORAGE_REGION` attestation; Kenya is EVALUATION-ONLY until counsel |
 | Supply-chain compromise | Malicious crate | cargo-deny (CI target); dependency-review |
-| Audit tampering | Hide access | Hash-chain export; operator must protect store |
+| Audit tampering | Hide access | Hash chain with head file; every read logged with its subject; operator must protect store and head |
 
 ### Out of scope
 
@@ -84,7 +84,7 @@ Solum is a **clinical-data compliance layer**: jurisdiction profiles, fail-close
 | STRIDE | Examples | Mitigations | Residual |
 |--------|----------|-------------|----------|
 | Spoofing | Fake OIDC / CAP mapping | **Org-IAM required** on pilot profiles; `capability[]` only on `dev-local`; issuer+audience checked | Mis-mapped groups |
-| Tampering | Edit consent JSONL / audit | Permissions; hash chain | Host admin |
+| Tampering | Edit consent JSONL / audit | Permissions; hash chain and head file on both | Host admin who can write the files and their heads |
 | Repudiation | Deny clinical access | Audit events; HELIOS-oriented export | Export not live-signed inside Solum |
 | Info disclosure | Ciphertext without key; logs | Crypt4GH; field crypto | Plaintext in process; log content policy |
 | DoS | Flood sidecar | Operator capacity / reverse proxy | Limited in-product limits |

@@ -22,6 +22,7 @@ axum = "0.7"
 clap = { workspace = true, features = ["derive", "env"] }
 serde.workspace = true
 serde_json.workspace = true
+solum-chain.workspace = true
 solum-core.workspace = true
 solum-crypto.workspace = true
 solum-identity.workspace = true

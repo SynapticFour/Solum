@@ -36,6 +36,7 @@ thiserror.workspace = true
 tracing.workspace = true
 solum-profiles.workspace = true
 solum-crypto.workspace = true
+solum-chain.workspace = true
 solum-audit.workspace = true
 solum-fhir.workspace = true
 solum-openehr.workspace = true

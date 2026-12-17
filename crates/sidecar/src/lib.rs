@@ -464,10 +464,18 @@ fn chmod_owner_rw(path: &Path) {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if let Ok(meta) = fs::metadata(path) {
-            let mut perms = meta.permissions();
-            perms.set_mode(0o600);
-            let _ = fs::set_permissions(path, perms);
+        let mode = |path| fs::metadata(path).map(|meta| meta.permissions().mode() & 0o777);
+        let changed = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+        // A read-only secret mount cannot be changed. Say so instead of failing.
+        if let (Err(error), Ok(mode)) = (changed, mode(path)) {
+            if mode & 0o077 != 0 {
+                tracing::warn!(
+                    key_file = %path.display(),
+                    mode = format!("{mode:o}"),
+                    %error,
+                    "private key file is readable by others and could not be restricted"
+                );
+            }
         }
     }
     #[cfg(not(unix))]
@@ -742,9 +750,7 @@ async fn liveness(State(_state): State<Arc<AppState>>) -> Json<serde_json::Value
 
 async fn readiness(State(state): State<Arc<AppState>>) -> Response {
     let audit_writable = audit_path_writable(&state.audit_path);
-    let chain_ok = FileAuditStore::open(&state.audit_path)
-        .and_then(|store| store.verify_chain())
-        .is_ok();
+    let chain_ok = FileAuditStore::open(&state.audit_path).is_ok();
     let keys_loaded = sidecar_keys_loaded(&state.keys);
     let ready = audit_writable && chain_ok && keys_loaded;
     let status = if ready {
@@ -921,9 +927,15 @@ async fn resolve_query_actor(
     resolve_mutating_actor(state, headers, actor_id, caps).await
 }
 
-fn require_cap(actor: &SolumActor, capability: &str) -> Result<(), Box<Response>> {
-    solum_identity::require_capability(actor, capability)
-        .map_err(|e| Box::new(map_solum_err(e.into())))
+async fn require_cap(
+    state: &AppState,
+    actor: &SolumActor,
+    capability: &str,
+    operation: &str,
+) -> Result<(), Box<Response>> {
+    let mut dep = state.deployment.lock().await;
+    dep.require_capability_as(actor, capability, operation)
+        .map_err(|e| Box::new(map_solum_err(e)))
 }
 
 fn object_not_bound(message: impl Into<String>) -> Response {
@@ -935,6 +947,60 @@ fn object_not_bound(message: impl Into<String>) -> Response {
         }),
     )
         .into_response()
+}
+
+/// Whose data a request is about, for the log.
+struct Access<'a> {
+    actor: &'a SolumActor,
+    subject: &'a str,
+    purpose: &'a str,
+    operation: &'a str,
+}
+
+impl Access<'_> {
+    /// Refuse an object that is not the subject's, and log it.
+    async fn refuse_object(&self, state: &AppState, object: &str, message: String) -> Response {
+        let logged = state.deployment.lock().await.record_access_denied_as(
+            self.actor,
+            self.operation,
+            "object_not_bound",
+            &[
+                ("subject_id", self.subject),
+                ("purpose", self.purpose),
+                ("object", object),
+            ],
+        );
+        match logged {
+            Ok(()) => object_not_bound(message),
+            Err(e) => map_solum_err(e),
+        }
+    }
+
+    /// Log a read. The caller returns the data only if this succeeds.
+    #[allow(clippy::result_large_err)]
+    async fn log_read(
+        &self,
+        state: &AppState,
+        category: &str,
+        object: &str,
+    ) -> Result<(), Response> {
+        let details = log_details(&[
+            ("subject_id", self.subject),
+            ("purpose", self.purpose),
+            ("operation", self.operation),
+            ("object", object),
+        ]);
+        let mut dep = state.deployment.lock().await;
+        dep.record_data_read_as(self.actor, category, details)
+            .map_err(map_solum_err)
+    }
+}
+
+fn log_details(pairs: &[(&str, &str)]) -> serde_json::Map<String, serde_json::Value> {
+    pairs
+        .iter()
+        .map(|(name, value)| (name.to_string(), serde_json::Value::from(*value)))
+        .collect()
 }
 
 async fn sidecar_token_middleware(
@@ -1153,6 +1219,9 @@ struct DecryptResponse {
 #[derive(Debug, Serialize)]
 struct AuditVerifyResponse {
     status: String,
+    /// Number and hash of the last record. Keep a copy elsewhere to compare.
+    records: u64,
+    head: String,
 }
 
 async fn consent_grant(
@@ -1196,7 +1265,14 @@ async fn consent_status(
         Ok(a) => a,
         Err(r) => return *r,
     };
-    if let Err(e) = require_cap(&actor, solum_identity::CAP_CONSENT_READ) {
+    if let Err(e) = require_cap(
+        &state,
+        &actor,
+        solum_identity::CAP_CONSENT_READ,
+        "consent_status",
+    )
+    .await
+    {
         return *e;
     }
     match query_consent_status(
@@ -1294,7 +1370,14 @@ async fn audit_export(State(state): State<Arc<AppState>>, headers: HeaderMap) ->
         Ok(a) => a,
         Err(r) => return *r,
     };
-    if let Err(e) = require_cap(&actor, solum_identity::CAP_AUDIT_EXPORT) {
+    if let Err(e) = require_cap(
+        &state,
+        &actor,
+        solum_identity::CAP_AUDIT_EXPORT,
+        "audit_export",
+    )
+    .await
+    {
         return *e;
     }
     match FileAuditStore::open(&state.audit_path) {
@@ -1336,31 +1419,33 @@ async fn audit_verify(State(state): State<Arc<AppState>>, headers: HeaderMap) ->
         Ok(a) => a,
         Err(r) => return *r,
     };
-    if let Err(e) = require_cap(&actor, solum_identity::CAP_AUDIT_VERIFY) {
+    if let Err(e) = require_cap(
+        &state,
+        &actor,
+        solum_identity::CAP_AUDIT_VERIFY,
+        "audit_verify",
+    )
+    .await
+    {
         return *e;
     }
-    match FileAuditStore::open(&state.audit_path) {
-        Ok(store) => match store.verify_chain() {
-            Ok(()) => (
-                StatusCode::OK,
-                Json(AuditVerifyResponse {
-                    status: "ok".into(),
-                }),
-            )
-                .into_response(),
-            Err(e) => (
-                StatusCode::BAD_REQUEST,
-                Json(ErrorBody {
-                    error: "chain_broken".into(),
-                    message: e.to_string(),
-                }),
-            )
-                .into_response(),
-        },
+    // Through the live store: it knows the last record it wrote, also when both
+    // the log and its head file were swapped while the sidecar runs.
+    let dep = state.deployment.lock().await;
+    match dep.verified_audit_head() {
+        Ok(head) => (
+            StatusCode::OK,
+            Json(AuditVerifyResponse {
+                status: "ok".into(),
+                records: head.seq,
+                head: head.hash,
+            }),
+        )
+            .into_response(),
         Err(e) => (
             StatusCode::BAD_REQUEST,
             Json(ErrorBody {
-                error: "bad_request".into(),
+                error: "chain_broken".into(),
                 message: e.to_string(),
             }),
         )
@@ -1555,17 +1640,21 @@ fn require_fhir_bound_to_subject(
 #[allow(clippy::result_large_err)]
 async fn require_ehr_bound_to_subject(
     state: &AppState,
-    subject: &str,
+    access: &Access<'_>,
     ehr_id: &str,
 ) -> Result<(), Response> {
-    let store = state.subject_link_store.lock().await;
-    if store.ehr_id(subject) == Some(ehr_id) {
-        Ok(())
-    } else {
-        Err(object_not_bound(format!(
-            "EHR '{ehr_id}' is not bound to consented subject '{subject}'"
-        )))
+    let bound = {
+        let store = state.subject_link_store.lock().await;
+        store.ehr_id(access.subject) == Some(ehr_id)
+    };
+    if bound {
+        return Ok(());
     }
+    let message = format!(
+        "EHR '{ehr_id}' is not bound to consented subject '{}'",
+        access.subject
+    );
+    Err(access.refuse_object(state, ehr_id, message).await)
 }
 
 async fn upsert_subject_ehr_link(
@@ -1611,7 +1700,8 @@ async fn authorize_cdr_write_consented(
     operation: &str,
 ) -> Result<(), Response> {
     let mut dep = state.deployment.lock().await;
-    dep.authorize_cdr_write_as(actor).map_err(map_solum_err)?;
+    dep.authorize_cdr_write_as(actor, &[("subject_id", subject), ("purpose", purpose)])
+        .map_err(map_solum_err)?;
     dep.require_consent_for_category(actor, subject, purpose, category, operation)
         .map_err(map_solum_err)
 }
@@ -1626,7 +1716,8 @@ async fn authorize_cdr_read_consented(
     operation: &str,
 ) -> Result<(), Response> {
     let mut dep = state.deployment.lock().await;
-    dep.authorize_cdr_read_as(actor).map_err(map_solum_err)?;
+    dep.authorize_cdr_read_as(actor, &[("subject_id", subject), ("purpose", purpose)])
+        .map_err(map_solum_err)?;
     dep.require_consent_for_category(actor, subject, purpose, category, operation)
         .map_err(map_solum_err)
 }
@@ -1660,7 +1751,7 @@ async fn cdr_upload_template(
     };
     {
         let mut dep = state.deployment.lock().await;
-        if let Err(e) = dep.authorize_cdr_write_as(&actor) {
+        if let Err(e) = dep.authorize_cdr_write_as(&actor, &[]) {
             return map_solum_err(e);
         }
     }
@@ -1754,7 +1845,7 @@ async fn cdr_create_ehr(
     }
     {
         let mut dep = state.deployment.lock().await;
-        let mut details = serde_json::Map::new();
+        let mut details = log_details(&[("subject_id", &subject), ("purpose", &purpose)]);
         details.insert("ehr_id".into(), serde_json::Value::String(ehr_id.clone()));
         if let Err(e) = dep.record_cdr_event_as(&actor, audit_events::CDR_EHR_CREATED, details) {
             return map_solum_err(e);
@@ -1790,7 +1881,13 @@ async fn cdr_commit_composition(
     {
         return e;
     }
-    if let Err(resp) = require_ehr_bound_to_subject(&state, &subject, &ehr_id).await {
+    let access = Access {
+        actor: &actor,
+        subject: &subject,
+        purpose: &purpose,
+        operation: "cdr_commit_composition",
+    };
+    if let Err(resp) = require_ehr_bound_to_subject(&state, &access, &ehr_id).await {
         return resp;
     }
     let client = match state.openehr.client() {
@@ -1827,7 +1924,7 @@ async fn cdr_commit_composition(
     };
     {
         let mut dep = state.deployment.lock().await;
-        let mut details = serde_json::Map::new();
+        let mut details = log_details(&[("subject_id", &subject), ("purpose", &purpose)]);
         details.insert(
             "ehr_id".into(),
             serde_json::Value::String(commit.ehr_id.clone()),
@@ -1878,7 +1975,13 @@ async fn cdr_get_composition(
     {
         return e;
     }
-    if let Err(resp) = require_ehr_bound_to_subject(&state, &subject, &ehr_id).await {
+    let access = Access {
+        actor: &actor,
+        subject: &subject,
+        purpose: &purpose,
+        operation: "cdr_get_composition",
+    };
+    if let Err(resp) = require_ehr_bound_to_subject(&state, &access, &ehr_id).await {
         return resp;
     }
     let client = match state.openehr.client() {
@@ -1886,7 +1989,13 @@ async fn cdr_get_composition(
         Err(e) => return map_openehr_err(e),
     };
     match client.get_composition(&ehr_id, &composition_uid).await {
-        Ok(body) => (StatusCode::OK, Json(body)).into_response(),
+        Ok(body) => {
+            let object = format!("{ehr_id}/{composition_uid}");
+            match access.log_read(&state, CONSENT_CATEGORY_CDR, &object).await {
+                Ok(()) => (StatusCode::OK, Json(body)).into_response(),
+                Err(e) => e,
+            }
+        }
         Err(e) => map_openehr_err(e),
     }
 }
@@ -1935,8 +2044,15 @@ async fn cdr_aql(
         .await
         .ehr_id(&subject)
         .map(str::to_string);
+    let access = Access {
+        actor: &actor,
+        subject: &subject,
+        purpose: &purpose,
+        operation: "cdr_aql",
+    };
     let Some(ehr_id) = ehr_id else {
-        return object_not_bound(format!("no EHR is linked to consented subject '{subject}'"));
+        let message = format!("no EHR is linked to consented subject '{subject}'");
+        return access.refuse_object(&state, "ehr", message).await;
     };
     let query = match scope_aql_to_ehr(&body.q, &ehr_id) {
         Ok(query) => query,
@@ -1952,14 +2068,18 @@ async fn cdr_aql(
     };
     {
         let mut dep = state.deployment.lock().await;
-        let mut details = serde_json::Map::new();
-        details.insert(
-            "aql_len".into(),
-            serde_json::Value::Number(body.q.len().into()),
-        );
+        let mut details = log_details(&[
+            ("subject_id", &subject),
+            ("purpose", &purpose),
+            ("ehr_id", &ehr_id),
+        ]);
+        details.insert("aql_len".into(), body.q.len().into());
         if let Err(e) = dep.record_cdr_event_as(&actor, audit_events::CDR_AQL_EXECUTED, details) {
             return map_solum_err(e);
         }
+    }
+    if let Err(e) = access.log_read(&state, CONSENT_CATEGORY_CDR, &ehr_id).await {
+        return e;
     }
     (StatusCode::OK, Json(result)).into_response()
 }
@@ -2054,6 +2174,12 @@ async fn fhir_create(
         return e;
     }
 
+    let access = Access {
+        actor: &actor,
+        subject: &subject,
+        purpose: &purpose,
+        operation: "fhir_create",
+    };
     let link_cdr = body.link_cdr.unwrap_or(false);
     match persist_fhir_resource(
         &state,
@@ -2066,7 +2192,9 @@ async fn fhir_create(
     .await
     {
         Ok(stored) => (StatusCode::CREATED, Json(stored.resource)).into_response(),
-        Err(msg) if msg.starts_with(FHIR_ID_TAKEN) => object_not_bound(msg),
+        Err(msg) if msg.starts_with(FHIR_ID_TAKEN) => {
+            access.refuse_object(&state, &resource_type, msg).await
+        }
         Err(msg)
             if msg.starts_with("body resourceType")
                 || msg.starts_with("Patient.id")
@@ -2197,7 +2325,7 @@ async fn persist_fhir_resource(
 
     {
         let mut dep = state.deployment.lock().await;
-        let mut details = serde_json::Map::new();
+        let mut details = log_details(&[("subject_id", subject)]);
         details.insert(
             "resource_type".into(),
             serde_json::Value::String(resource_type.to_string()),
@@ -2288,6 +2416,12 @@ async fn migrate_dual_write(
         return *resp;
     }
 
+    let access = Access {
+        actor: &actor,
+        subject: &subject,
+        purpose: &purpose,
+        operation: "dual_write",
+    };
     let link_cdr = body.link_cdr.unwrap_or(false);
     match persist_fhir_resource(
         &state,
@@ -2301,7 +2435,7 @@ async fn migrate_dual_write(
     {
         Ok(stored) => {
             let mut dep = state.deployment.lock().await;
-            let mut details = serde_json::Map::new();
+            let mut details = log_details(&[("subject_id", &subject), ("purpose", &purpose)]);
             details.insert(
                 "resource_type".into(),
                 serde_json::Value::String(resource_type),
@@ -2329,7 +2463,9 @@ async fn migrate_dual_write(
             )
                 .into_response()
         }
-        Err(reason) if reason.starts_with(FHIR_ID_TAKEN) => object_not_bound(reason),
+        Err(reason) if reason.starts_with(FHIR_ID_TAKEN) => {
+            access.refuse_object(&state, &resource_type, reason).await
+        }
         Err(reason) => {
             let row = solum_core::dead_letter_row(
                 &reason,
@@ -2386,7 +2522,7 @@ async fn migrate_dual_write(
             }
             {
                 let mut dep = state.deployment.lock().await;
-                let mut details = serde_json::Map::new();
+                let mut details = log_details(&[("subject_id", &subject), ("purpose", &purpose)]);
                 details.insert("reason".into(), serde_json::Value::String(reason.clone()));
                 details.insert(
                     "dead_letter".into(),
@@ -2468,6 +2604,13 @@ async fn fhir_get(
             }
         }
     };
+    let access = Access {
+        actor: &actor,
+        subject: &subject,
+        purpose: &purpose,
+        operation: "fhir_get",
+    };
+    let object = format!("{resource_type}/{id}");
     match found {
         Some(entry) => {
             if !crate::bind::fhir_resource_belongs_to_subject(
@@ -2476,11 +2619,17 @@ async fn fhir_get(
                 &entry.resource,
                 &subject,
             ) {
-                return object_not_bound(format!(
-                    "{resource_type}/{id} is not bound to consented subject '{subject}'"
-                ));
+                let message =
+                    format!("{resource_type}/{id} is not bound to consented subject '{subject}'");
+                return access.refuse_object(&state, &object, message).await;
             }
-            (StatusCode::OK, Json(entry.resource)).into_response()
+            match access
+                .log_read(&state, CONSENT_CATEGORY_FHIR, &object)
+                .await
+            {
+                Ok(()) => (StatusCode::OK, Json(entry.resource)).into_response(),
+                Err(e) => e,
+            }
         }
         None => (
             StatusCode::NOT_FOUND,
@@ -2578,7 +2727,13 @@ async fn subject_link_upsert(
         .map(str::to_string);
     if link.ehr_id.is_some() && link.ehr_id != known_ehr {
         let mut dep = state.deployment.lock().await;
-        if let Err(e) = dep.authorize_cdr_link_as(&actor) {
+        if let Err(e) = dep.authorize_cdr_link_as(
+            &actor,
+            &[
+                ("subject_id", &link.solum_subject_id),
+                ("ehr_id", link.ehr_id.as_deref().unwrap_or_default()),
+            ],
+        ) {
             return map_solum_err(e);
         }
     }
@@ -2589,6 +2744,17 @@ async fn subject_link_upsert(
         .upsert(&state.keys, &link);
     let link = match stored {
         Ok(link) => link,
+        Err(SubjectLinkError::EhrTaken) => {
+            let access = Access {
+                actor: &actor,
+                subject: &link.solum_subject_id,
+                purpose: &purpose,
+                operation: "subject_link_upsert",
+            };
+            let ehr_id = link.ehr_id.as_deref().unwrap_or_default();
+            let message = "the EHR is linked to another subject".to_string();
+            return access.refuse_object(&state, ehr_id, message).await;
+        }
         Err(e) => return map_subject_link_err(e),
     };
     {
@@ -2628,10 +2794,18 @@ async fn subject_link_get(
     {
         return e;
     }
+    let access = Access {
+        actor: &actor,
+        subject: &subject,
+        purpose: &purpose,
+        operation: "subject_link_get",
+    };
     if solum_subject_id != subject {
-        return object_not_bound(format!(
-            "subject-link '{solum_subject_id}' is not the consented subject '{subject}'"
-        ));
+        let message =
+            format!("subject-link '{solum_subject_id}' is not the consented subject '{subject}'");
+        return access
+            .refuse_object(&state, &solum_subject_id, message)
+            .await;
     }
     let found = state
         .subject_link_store
@@ -2640,7 +2814,13 @@ async fn subject_link_get(
         .get(&solum_subject_id)
         .cloned();
     match found {
-        Some(link) => (StatusCode::OK, Json(link)).into_response(),
+        Some(link) => {
+            let logged = access.log_read(&state, CONSENT_CATEGORY_SUBJECT_LINK, &solum_subject_id);
+            match logged.await {
+                Ok(()) => (StatusCode::OK, Json(link)).into_response(),
+                Err(e) => e,
+            }
+        }
         None => (
             StatusCode::NOT_FOUND,
             Json(ErrorBody {

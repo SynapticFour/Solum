@@ -2,12 +2,12 @@
 
 use serde::de::DeserializeOwned;
 use serde::Serialize;
+use solum_chain::lines;
 use solum_core::crypto::{
     decrypt_field, encrypt_field, Crypt4ghKeyProvider, EncryptedField, FieldCategoryGate, KeyRef,
 };
 use solum_core::{jsonl_segments, rotate_jsonl_if_needed};
-use std::fs::{File, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::fs::File;
 use std::path::Path;
 
 pub const FHIR_STORE_CATEGORY: &str = "fhir_resource";
@@ -27,8 +27,7 @@ pub fn read_records<T: DeserializeOwned>(
     }
     let mut records = Vec::new();
     for segment in jsonl_segments(path).map_err(failed)? {
-        for line in BufReader::new(File::open(&segment).map_err(failed)?).lines() {
-            let line = line.map_err(failed)?;
+        for line in lines::read(&segment).map_err(failed)? {
             if line.trim().is_empty() {
                 continue;
             }
@@ -57,14 +56,7 @@ pub fn append_record(
     let field = encrypt_store_json(provider, categories, key_ref, category, value)?;
     let line = serde_json::to_string(&field).map_err(|e| e.to_string())?;
     rotate_jsonl_if_needed(path, line.len() as u64 + 1)?;
-    let failed = |e: std::io::Error| format!("{store} append {}: {e}", path.display());
-    let mut file = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-        .map_err(failed)?;
-    writeln!(file, "{line}").map_err(failed)?;
-    file.sync_all().map_err(failed)
+    lines::append(path, &line).map_err(|e| format!("{store} append {}: {e}", path.display()))
 }
 
 pub fn encrypt_store_json(
