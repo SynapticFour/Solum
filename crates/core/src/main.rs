@@ -1030,9 +1030,10 @@ fn cmd_audit(command: AuditCmd) -> Result<(), ExitCode> {
         AuditCmd::Verify { audit } => {
             let store = solum_core::audit::FileAuditStore::open(&audit)
                 .map_err(|e| fail(format!("audit store: {e}")))?;
-            match store.verify_chain() {
-                Ok(()) => {
+            match store.verified_head() {
+                Ok(head) => {
                     println!("ok");
+                    eprintln!("last record: {} {}", head.seq, head.hash);
                     Ok(())
                 }
                 Err(e) => {

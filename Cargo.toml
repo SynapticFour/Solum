@@ -5,6 +5,7 @@ members = [
     "crates/profiles",
     "crates/fhir",
     "crates/openehr",
+    "crates/chain",
     "crates/audit",
     "crates/crypto",
     "crates/consent",
@@ -47,6 +48,7 @@ solum-core = { path = "crates/core" }
 solum-profiles = { path = "crates/profiles" }
 solum-fhir = { path = "crates/fhir" }
 solum-openehr = { path = "crates/openehr" }
+solum-chain = { path = "crates/chain" }
 solum-audit = { path = "crates/audit" }
 solum-crypto = { path = "crates/crypto" }
 solum-consent = { path = "crates/consent" }

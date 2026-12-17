@@ -354,16 +354,21 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
 
     /// Fail-closed capability gate: on miss, write `access.denied` and return
     /// [`SolumError::Authorization`]. On success, write `access.granted`.
+    ///
+    /// `context` says what the operation is about, such as subject and purpose, so
+    /// that a log line on its own answers whose data it concerned.
     fn authorize_or_deny(
         &mut self,
         actor: &SolumActor,
         capability: &str,
         attempted_operation: &str,
+        context: &[(&str, &str)],
     ) -> Result<(), SolumError> {
-        let details = Self::string_details(&[
+        let mut details = Self::string_details(context);
+        details.extend(Self::string_details(&[
             ("capability", capability),
             ("attempted_operation", attempted_operation),
-        ]);
+        ]));
         if let Err(e) = solum_identity::require_capability(actor, capability) {
             self.append_audit_event(solum_audit::AuditEvent {
                 event_type: solum_audit::events::ACCESS_DENIED.into(),
@@ -398,6 +403,8 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
         category: &str,
         attempted_operation: &str,
     ) -> Result<(), SolumError> {
+        // A revocation may have come in through another process.
+        self.consent.refresh()?;
         if self
             .consent
             .is_granted_for_category(subject_id, purpose, category)
@@ -453,7 +460,8 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
 
     /// Grant consent for `(subject_id, purpose)` — rejecting purposes the
     /// active profile doesn't recognise — and emit the matching
-    /// `consent.granted` audit event in the same call.
+    /// `consent.granted` audit event in the same call. The event is written
+    /// first, so a full or broken log stops the grant.
     ///
     /// Legacy path — no capability check. Callers that need enforced
     /// authorization should use [`Self::grant_consent_as`]. This asymmetry is
@@ -471,17 +479,35 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
         actor: &str,
     ) -> Result<solum_consent::ConsentRecord, SolumError> {
         solum_consent::validate_purpose(&self.profile, purpose)?;
-        let record = self
-            .consent
-            .grant(subject_id, purpose, scope.clone(), actor)?;
-        self.append_audit_event(solum_audit::AuditEvent {
-            event_type: solum_audit::events::CONSENT_GRANTED.into(),
-            timestamp: record.recorded_at,
-            actor: actor.to_string(),
-            data_category: scope.first().cloned(),
-            outcome: solum_audit::AuditOutcome::Success,
-            details: Self::string_details(&[("subject_id", subject_id), ("purpose", purpose)]),
-        })?;
+        let category = scope.first().cloned();
+        let record = solum_consent::ConsentRecord::grant(subject_id, purpose, scope, actor);
+        let id = record.id.to_string();
+        let event = |outcome, reason: Option<String>| {
+            let mut details = Self::string_details(&[
+                ("subject_id", subject_id),
+                ("purpose", purpose),
+                ("consent_id", &id),
+            ]);
+            details.extend(reason.map(|reason| ("reason".to_string(), reason.into())));
+            solum_audit::AuditEvent {
+                event_type: solum_audit::events::CONSENT_GRANTED.into(),
+                timestamp: Utc::now(),
+                actor: actor.to_string(),
+                data_category: category.clone(),
+                outcome,
+                details,
+            }
+        };
+        // Log first: a grant must never be in force without a log line. If the
+        // consent store then fails, a second line says that nothing was granted.
+        self.append_audit_event(event(solum_audit::AuditOutcome::Success, None))?;
+        if let Err(error) = self.consent.commit(record.clone()) {
+            let failed = event(solum_audit::AuditOutcome::Error, Some(error.to_string()));
+            if let Err(log_error) = self.append_audit_event(failed) {
+                tracing::error!(%log_error, consent_id = %id, "grant failed and could not be logged as failed");
+            }
+            return Err(error.into());
+        }
         Ok(record)
     }
 
@@ -495,7 +521,12 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
         scope: Vec<String>,
         actor: &SolumActor,
     ) -> Result<solum_consent::ConsentRecord, SolumError> {
-        self.authorize_or_deny(actor, solum_identity::CAP_CONSENT_GRANT, "grant_consent")?;
+        self.authorize_or_deny(
+            actor,
+            solum_identity::CAP_CONSENT_GRANT,
+            "grant_consent",
+            &[("subject_id", subject_id), ("purpose", purpose)],
+        )?;
         let actor_s = actor.to_audit_string();
         #[allow(deprecated)]
         {
@@ -504,7 +535,8 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
     }
 
     /// Revoke consent for `(subject_id, purpose)` (the EEHRxF revocation
-    /// right) and emit the matching `consent.revoked` audit event.
+    /// right) and emit the matching `consent.revoked` audit event. Unlike a grant
+    /// it takes effect first: a failing log must not keep access open.
     ///
     /// Legacy path — no capability check. Callers that need enforced
     /// authorization should use [`Self::revoke_consent_as`]. This asymmetry is
@@ -521,13 +553,18 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
         actor: &str,
     ) -> Result<solum_consent::ConsentRecord, SolumError> {
         let record = self.consent.revoke(subject_id, purpose, actor)?;
+        let id = record.id.to_string();
         self.append_audit_event(solum_audit::AuditEvent {
             event_type: solum_audit::events::CONSENT_REVOKED.into(),
             timestamp: record.recorded_at,
             actor: actor.to_string(),
             data_category: None,
             outcome: solum_audit::AuditOutcome::Success,
-            details: Self::string_details(&[("subject_id", subject_id), ("purpose", purpose)]),
+            details: Self::string_details(&[
+                ("subject_id", subject_id),
+                ("purpose", purpose),
+                ("consent_id", &id),
+            ]),
         })?;
         Ok(record)
     }
@@ -540,7 +577,12 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
         purpose: &str,
         actor: &SolumActor,
     ) -> Result<solum_consent::ConsentRecord, SolumError> {
-        self.authorize_or_deny(actor, solum_identity::CAP_CONSENT_REVOKE, "revoke_consent")?;
+        self.authorize_or_deny(
+            actor,
+            solum_identity::CAP_CONSENT_REVOKE,
+            "revoke_consent",
+            &[("subject_id", subject_id), ("purpose", purpose)],
+        )?;
         let actor_s = actor.to_audit_string();
         #[allow(deprecated)]
         {
@@ -631,7 +673,12 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
         subject_id: &str,
         purpose: &str,
     ) -> Result<EncryptedField, SolumError> {
-        self.authorize_or_deny(actor, solum_identity::CAP_CRYPTO_ENCRYPT, "encrypt_field")?;
+        self.authorize_or_deny(
+            actor,
+            solum_identity::CAP_CRYPTO_ENCRYPT,
+            "encrypt_field",
+            &[("subject_id", subject_id), ("purpose", purpose)],
+        )?;
         let gate = FieldCategoryGate::new(&self.profile.encryption.required_field_categories);
         solum_crypto::validate_field_category(&gate, category)?;
         self.require_consent_for_category(actor, subject_id, purpose, category, "encrypt_field")?;
@@ -677,7 +724,7 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
         subject_id: Option<&str>,
         purpose: Option<&str>,
     ) -> Result<Vec<u8>, SolumError> {
-        let details = self.crypto_details(&field.category, key_ref, subject_id, purpose);
+        let mut details = self.crypto_details(&field.category, key_ref, subject_id, purpose);
         let decrypted = match subject_id {
             Some(subject) => solum_crypto::decrypt_bound_field(&self.keys, field, key_ref, subject),
             None => solum_crypto::decrypt_field(&self.keys, field, key_ref),
@@ -695,6 +742,7 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
                 Ok(plaintext)
             }
             Err(e) => {
+                details.insert("reason".into(), e.to_string().into());
                 self.append_crypto_events(
                     actor,
                     &field.category,
@@ -781,7 +829,12 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
         subject_id: &str,
         purpose: &str,
     ) -> Result<Vec<u8>, SolumError> {
-        self.authorize_or_deny(actor, solum_identity::CAP_CRYPTO_DECRYPT, "decrypt_field")?;
+        self.authorize_or_deny(
+            actor,
+            solum_identity::CAP_CRYPTO_DECRYPT,
+            "decrypt_field",
+            &[("subject_id", subject_id), ("purpose", purpose)],
+        )?;
         self.require_consent_for_category(
             actor,
             subject_id,
@@ -834,20 +887,32 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
     }
 
     /// Fail-closed gate for Track B CDR writes (`solum:cdr:write`).
-    pub fn authorize_cdr_write_as(&mut self, actor: &SolumActor) -> Result<(), SolumError> {
-        self.authorize_or_deny(actor, solum_identity::CAP_CDR_WRITE, "cdr_write")
+    pub fn authorize_cdr_write_as(
+        &mut self,
+        actor: &SolumActor,
+        context: &[(&str, &str)],
+    ) -> Result<(), SolumError> {
+        self.authorize_or_deny(actor, solum_identity::CAP_CDR_WRITE, "cdr_write", context)
     }
 
     /// Fail-closed gate for Track B CDR reads (`solum:cdr:read`).
-    pub fn authorize_cdr_read_as(&mut self, actor: &SolumActor) -> Result<(), SolumError> {
-        self.authorize_or_deny(actor, solum_identity::CAP_CDR_READ, "cdr_read")
+    pub fn authorize_cdr_read_as(
+        &mut self,
+        actor: &SolumActor,
+        context: &[(&str, &str)],
+    ) -> Result<(), SolumError> {
+        self.authorize_or_deny(actor, solum_identity::CAP_CDR_READ, "cdr_read", context)
     }
 
     /// Fail-closed gate for attaching an existing EHR to a subject
     /// (`solum:cdr:link`). Whoever may do that decides whose record a consent
     /// opens, so `solum:cdr:write` is not enough.
-    pub fn authorize_cdr_link_as(&mut self, actor: &SolumActor) -> Result<(), SolumError> {
-        self.authorize_or_deny(actor, solum_identity::CAP_CDR_LINK, "cdr_link")
+    pub fn authorize_cdr_link_as(
+        &mut self,
+        actor: &SolumActor,
+        context: &[(&str, &str)],
+    ) -> Result<(), SolumError> {
+        self.authorize_or_deny(actor, solum_identity::CAP_CDR_LINK, "cdr_link", context)
     }
 
     /// Audit a successful CDR façade write after EHRbase accepts the operation.
@@ -866,6 +931,62 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
             details,
         })?;
         Ok(())
+    }
+
+    /// Record that clinical data was handed out (`data.read`). Call it before the
+    /// response: without the log line there is no data.
+    pub fn record_data_read_as(
+        &mut self,
+        actor: &SolumActor,
+        category: &str,
+        details: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<(), SolumError> {
+        self.append_audit_event(solum_audit::AuditEvent {
+            event_type: solum_audit::events::DATA_READ.into(),
+            timestamp: Utc::now(),
+            actor: actor.to_audit_string(),
+            data_category: Some(category.to_string()),
+            outcome: solum_audit::AuditOutcome::Success,
+            details,
+        })
+    }
+
+    /// Record a refusal that is not about a capability or a consent, such as an
+    /// object that belongs to another subject (`access.denied`).
+    pub fn record_access_denied_as(
+        &mut self,
+        actor: &SolumActor,
+        attempted_operation: &str,
+        reason: &str,
+        context: &[(&str, &str)],
+    ) -> Result<(), SolumError> {
+        let mut details = Self::string_details(context);
+        details.extend(Self::string_details(&[
+            ("attempted_operation", attempted_operation),
+            ("reason", reason),
+        ]));
+        self.append_audit_event(solum_audit::AuditEvent {
+            event_type: solum_audit::events::ACCESS_DENIED.into(),
+            timestamp: Utc::now(),
+            actor: actor.to_audit_string(),
+            data_category: None,
+            outcome: solum_audit::AuditOutcome::Failure,
+            details,
+        })
+    }
+
+    /// Check a capability and log only a refusal. For reads that write no log
+    /// line of their own when they succeed.
+    pub fn require_capability_as(
+        &mut self,
+        actor: &SolumActor,
+        capability: &str,
+        attempted_operation: &str,
+    ) -> Result<(), SolumError> {
+        if actor.scopes.iter().any(|scope| scope == capability) {
+            return Ok(());
+        }
+        self.authorize_or_deny(actor, capability, attempted_operation, &[])
     }
 
     /// Whether `subject_id` currently has an active grant for `purpose`.
@@ -928,7 +1049,12 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
         destination: &str,
         actor: &SolumActor,
     ) -> Result<(), SolumError> {
-        self.authorize_or_deny(actor, solum_identity::CAP_CDR_WRITE, "transfer_check")?;
+        self.authorize_or_deny(
+            actor,
+            solum_identity::CAP_CDR_WRITE,
+            "transfer_check",
+            &[("destination", destination)],
+        )?;
         self.check_transfer(mechanism, destination, &actor.to_audit_string())
     }
 
@@ -955,7 +1081,7 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
         actor: &SolumActor,
         details: serde_json::Map<String, serde_json::Value>,
     ) -> Result<(), SolumError> {
-        self.authorize_or_deny(actor, solum_identity::CAP_AUDIT_EXPORT, "audit_export")?;
+        self.authorize_or_deny(actor, solum_identity::CAP_AUDIT_EXPORT, "audit_export", &[])?;
         self.append_audit_event(solum_audit::AuditEvent {
             event_type: solum_audit::events::DATA_EXPORT.into(),
             timestamp: Utc::now(),
@@ -990,6 +1116,12 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
     /// Verify the audit chain has not been tampered with since it was written.
     pub fn verify_audit_chain(&self) -> Result<(), SolumError> {
         Ok(self.audit.verify_chain()?)
+    }
+
+    /// [`Self::verify_audit_chain`], returning number and hash of the last
+    /// record.
+    pub fn verified_audit_head(&self) -> Result<solum_audit::AuditHead, SolumError> {
+        Ok(self.audit.verified_head()?)
     }
 }
 
@@ -1777,5 +1909,80 @@ mod tests {
             attempts[1].event.outcome,
             solum_audit::AuditOutcome::Failure
         );
+    }
+
+    fn consent_ops() -> SolumActor {
+        let scopes = [identity::CAP_CONSENT_GRANT, identity::CAP_CONSENT_REVOKE];
+        SolumActor::standalone("ops", scopes.map(String::from).to_vec())
+    }
+
+    #[test]
+    fn no_grant_without_its_log_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut deployment, _) = open_deployment(&dir);
+        let actor = consent_ops();
+        deployment
+            .grant_consent_as("p1", "care_provision", vec![], &actor)
+            .unwrap();
+        // Room for the authorization line of the next grant, not for the grant.
+        let path = dir.path().join("audit.jsonl");
+        let length = std::fs::metadata(&path).unwrap().len();
+        let first = std::fs::read_to_string(&path)
+            .unwrap()
+            .lines()
+            .next()
+            .unwrap()
+            .len() as u64;
+        deployment.audit =
+            solum_audit::FileAuditStore::open_with_limit(&path, length + first + 20).unwrap();
+
+        let err = deployment.grant_consent_as("p2", "care_provision", vec![], &actor);
+        assert!(matches!(err, Err(SolumError::Audit(_))), "{err:?}");
+        assert!(!deployment.is_consented("p2", "care_provision"));
+        let store = std::fs::read_to_string(dir.path().join("consent.jsonl")).unwrap();
+        assert!(!store.contains("p2"), "{store}");
+    }
+
+    #[test]
+    fn a_grant_that_cannot_be_stored_is_logged_as_failed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut deployment, _) = open_deployment(&dir);
+        std::fs::create_dir(dir.path().join("consent.jsonl")).unwrap();
+        let err = deployment.grant_consent_as("p", "care_provision", vec![], &consent_ops());
+        assert!(matches!(err, Err(SolumError::Consent(_))), "{err:?}");
+        let events = deployment.audit_events().unwrap();
+        let last = &events.last().unwrap().event;
+        assert_eq!(last.event_type, solum_audit::events::CONSENT_GRANTED);
+        assert_eq!(last.outcome, solum_audit::AuditOutcome::Error);
+        assert!(last.details.contains_key("reason"));
+    }
+
+    #[test]
+    fn revocation_by_another_process_closes_access() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut deployment, key_ref) = open_deployment(&dir);
+        let mut actor = consent_ops();
+        actor.scopes.push(identity::CAP_CRYPTO_ENCRYPT.into());
+        deployment
+            .grant_consent_as("p", "care_provision", vec![], &actor)
+            .unwrap();
+        let mut encrypt = |deployment: &mut Deployment<_>| {
+            deployment.encrypt_field_as(
+                "patient_summary",
+                b"x",
+                &key_ref,
+                &actor,
+                "p",
+                "care_provision",
+            )
+        };
+        encrypt(&mut deployment).unwrap();
+        let path = dir.path().join("consent.jsonl");
+        solum_consent::ConsentStore::open(path)
+            .unwrap()
+            .revoke("p", "care_provision", "cli")
+            .unwrap();
+        let denied = encrypt(&mut deployment);
+        assert!(matches!(denied, Err(SolumError::ConsentDenied { .. })));
     }
 }

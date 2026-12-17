@@ -3716,9 +3716,8 @@ dependencies = [
  "chrono",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "solum-chain",
  "tempfile",
- "thiserror 1.0.69",
 ]
 
 [[package]]
@@ -3738,6 +3737,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "solum-chain"
+version = "0.1.4"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 1.0.69",
+ "tracing",
+]
+
+[[package]]
 name = "solum-connectors"
 version = "0.1.4"
 dependencies = [
@@ -3751,9 +3762,11 @@ dependencies = [
  "chrono",
  "serde",
  "serde_json",
+ "solum-chain",
  "solum-profiles",
  "tempfile",
  "thiserror 1.0.69",
+ "tracing",
  "uuid",
 ]
 
@@ -3768,6 +3781,7 @@ dependencies = [
  "serde",
  "serde_json",
  "solum-audit",
+ "solum-chain",
  "solum-consent",
  "solum-crypto",
  "solum-fhir",
@@ -3880,6 +3894,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "solum-auth-verify",
+ "solum-chain",
  "solum-core",
  "solum-crypto",
  "solum-identity",

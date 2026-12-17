@@ -124,7 +124,19 @@ Solum persists a **durable, hash-chained, tamper-evident** audit log for deploym
 
 **What this is not:** live HELIOS CLI/API signing inside Solum. Export envelopes are prepared; **live HELIOS signing is deferred and not productized** — do not claim it in evaluations. ([helios.md](../helios.md); [roadmap.md](../roadmap.md))
 
-**Operational limit:** Stage 1 assumes a **single writer** to the durable audit file. Multi-writer backends are Stage‑2 / out of this baseline. The hash chain **refuses** further appends if the live file would exceed `SOLUM_AUDIT_MAX_BYTES` (default 512 MiB) — archive the sealed file; Solum will not silently rotate evidence. Façade JSONL (FHIR / subject-link / dead-letter) **does** rotate at `SOLUM_JSONL_MAX_BYTES` (default 256 MiB). Those façade files are Crypt4GH envelopes; the EHRbase database itself is **not** encrypted by Solum. ([BASELINE.md](../BASELINE.md))
+**What each line says:** reads through FHIR, openEHR, AQL, subject links and field decryption write `data.read` with the patient, purpose and object before the data leaves. Refusals write `access.denied` or `consent.denied`. A consent grant is logged before it takes effect; a revocation takes effect before it is logged, so a failing log cannot keep access open. A successful consent status read and a successful `audit verify` write no line of their own.
+
+**Head files.** The audit log and the consent store are both hash-chained. Next to each lies a head file (`<file>.head`) with the number and hash of the last record. Solum refuses to start, or to go on, if a file was edited, cut short, replaced or deleted.
+
+| Attack | Noticed |
+|--------|---------|
+| Edit, delete or reorder records | Yes, by the chain |
+| Cut off the end, swap in another log, delete the file | Yes, by the head file |
+| Change the log **and** the head file so that they match | Not by Solum alone |
+
+For the last row, keep the head where the log's writers cannot reach it (`SOLUM_AUDIT_HEAD`, `SOLUM_CONSENT_HEAD`), or store the `records` and `head` values from `GET /v1/audit/verify` elsewhere from time to time and compare. If a head file is missing, Solum logs a warning and starts a new one.
+
+**Operational limit:** Solum processes on one host may share the files; each append takes a file lock. Multi-host backends are Stage‑2 / out of this baseline. The hash chain **refuses** further appends if the live file would exceed `SOLUM_AUDIT_MAX_BYTES` (default 512 MiB) — archive the sealed file together with its head file; Solum will not silently rotate evidence. Façade JSONL (FHIR / subject-link / dead-letter) **does** rotate at `SOLUM_JSONL_MAX_BYTES` (default 256 MiB). Those façade files are Crypt4GH envelopes; the EHRbase database itself is **not** encrypted by Solum. ([BASELINE.md](../BASELINE.md))
 
 ---
 

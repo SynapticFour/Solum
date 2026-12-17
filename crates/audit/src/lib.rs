@@ -16,6 +16,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 mod store;
+pub use solum_chain::Head as AuditHead;
 pub use store::{AuditRecord, AuditStoreError, FileAuditStore, GENESIS_HASH};
 
 /// Stable event-type strings required by jurisdiction profiles and written by

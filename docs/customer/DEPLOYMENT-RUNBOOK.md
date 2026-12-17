@@ -50,6 +50,7 @@ For a durable binary on a host: `cargo build --release -p solum-core` and place 
 | `SOLUM_ORG_IAM_*` | Sidecar pilots | JWKS URL/file, issuer, audience — required to start pilot profiles |
 | `SOLUM_JSONL_MAX_BYTES` | Optional | Rotate FHIR/subject/dead-letter live file (default 256 MiB) |
 | `SOLUM_AUDIT_MAX_BYTES` | Optional | Refuse audit append when the sealed chain would grow past this (default 512 MiB) |
+| `SOLUM_AUDIT_HEAD`, `SOLUM_CONSENT_HEAD` | Optional | Where the head files lie (default `<file>.head`). Another volume that the log's writers cannot reach makes a forged pair harder |
 | `SOLUM_ALLOW_EPHEMERAL` | `dev-local` only | Permits `--ephemeral` keys |
 | `SOLUM_ALLOW_PLAINTEXT_HTTP` | `dev-local` / Docker eval only | Permits non-loopback HTTP bind. Pilot profiles still refuse. |
 | `SOLUM_ALLOW_INTERNAL_BIND` | off | Pilot opt-in for a non-loopback bind. Refuses to start unless the sidecar token, `eu-ehds` or `kenya-dpa`, and `--keys-dir` are set. |

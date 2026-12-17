@@ -240,7 +240,7 @@ curl -sS "$BASE/v1/audit/verify" \
   -H "X-Solum-Sidecar-Token: $TOKEN" \
   -H "X-Solum-Actor: practitioner/7" \
   -H "X-Solum-Capability: solum:audit:verify"
-# → {"status":"ok"}
+# → {"status":"ok","records":42,"head":"<sha256 of the last record>"}
 ```
 
 ### Track B CDR / FHIR / subject bridge (H3, opt-in)

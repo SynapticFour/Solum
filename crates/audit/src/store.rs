@@ -3,28 +3,27 @@
 //! [`crate::AuditLog`] is in-memory only and loses everything on process
 //! exit — not sufficient for Annex II "comprehensive access log" retention
 //! (the `eu-ehds` profile requires a 10-year audit floor). [`FileAuditStore`]
-//! appends every event to a file as a hash-chained JSON-lines log: each
-//! record's hash covers its own content plus the previous record's hash, so
-//! any edit, deletion, or reordering after the fact is detectable by
-//! [`FileAuditStore::verify_chain`].
+//! appends every event to a hash-chained JSON-lines log and keeps the head of
+//! the chain in a second file ([`solum_chain::ChainFile`]). Editing, deleting or
+//! reordering records breaks the chain; a log that was cut short, replaced or
+//! deleted no longer matches the head.
 //!
 //! This is **tamper-evidence**, not a cryptographic signature — there is no
-//! private key and no non-repudiation claim. Signing / attestation is
-//! HELIOS's job (see `docs/helios.md`); this store produces the durable,
-//! independently-verifiable trail that a HELIOS-class tool would sign over.
+//! private key and no non-repudiation claim, and whoever can write both files
+//! can forge a matching pair. `SOLUM_AUDIT_HEAD` puts the head elsewhere.
+//! Signing / attestation is HELIOS's job (see `docs/helios.md`).
 
-use std::fs::{File, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
-use thiserror::Error;
+use solum_chain::{ChainFile, Head, Record};
 
 use crate::AuditEvent;
 
-/// Hash that precedes the first record in a chain (64 hex zero characters).
-pub const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+pub use solum_chain::{ChainError as AuditStoreError, GENESIS_HASH};
+
+/// One persisted, hash-chained audit record.
+pub type AuditRecord = Record<AuditEvent>;
 
 /// Default audit-file cap (512 MiB). Override with `SOLUM_AUDIT_MAX_BYTES`.
 pub const DEFAULT_AUDIT_MAX_BYTES: u64 = 512 * 1024 * 1024;
@@ -37,110 +36,25 @@ fn audit_max_bytes() -> u64 {
         .unwrap_or(DEFAULT_AUDIT_MAX_BYTES)
 }
 
-#[derive(Debug, Error)]
-pub enum AuditStoreError {
-    #[error("audit store I/O error at {path}: {source}")]
-    Io {
-        path: String,
-        #[source]
-        source: std::io::Error,
-    },
-    #[error("audit store serialization error: {0}")]
-    Serde(#[from] serde_json::Error),
-    #[error("audit store corrupt at {path}:{line}: {reason}")]
-    Corrupt {
-        path: String,
-        line: usize,
-        reason: String,
-    },
-    #[error("audit chain broken at seq {seq}: {reason}")]
-    ChainBroken { seq: u64, reason: String },
-    #[error(
-        "audit store {path} would exceed SOLUM_AUDIT_MAX_BYTES ({max}); \
-         archive the sealed chain before appending (hash chain is not silently rotated)"
-    )]
-    Capacity { path: String, max: u64 },
+/// `SOLUM_AUDIT_HEAD`, or `<log>.head`.
+fn head_path(path: &Path) -> PathBuf {
+    std::env::var_os("SOLUM_AUDIT_HEAD")
+        .filter(|value| !value.is_empty())
+        .map_or_else(
+            || ChainFile::<AuditEvent>::default_head_path(path),
+            PathBuf::from,
+        )
 }
 
-/// One persisted, hash-chained audit record.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct AuditRecord {
-    /// Monotonically increasing sequence number, starting at 1.
-    pub seq: u64,
-    pub event: AuditEvent,
-    /// Hash of the previous record (or [`GENESIS_HASH`] for the first record).
-    pub prev_hash: String,
-    /// SHA-256 over `seq || prev_hash || canonical(event)`, hex-encoded.
-    pub hash: String,
-}
-
-fn to_hex(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for &b in bytes {
-        out.push(HEX[(b >> 4) as usize] as char);
-        out.push(HEX[(b & 0xf) as usize] as char);
-    }
-    out
-}
-
-fn compute_hash(seq: u64, prev_hash: &str, event: &AuditEvent) -> Result<String, AuditStoreError> {
-    // `AuditEvent`'s field order is fixed by its struct definition, so
-    // `serde_json::to_string` is stable enough for a same-process /
-    // same-schema-version hash chain. This is not a general-purpose
-    // canonicalization guarantee across arbitrary JSON producers.
-    let event_json = serde_json::to_string(event)?;
-    let mut hasher = Sha256::new();
-    hasher.update(seq.to_be_bytes());
-    hasher.update(prev_hash.as_bytes());
-    hasher.update(event_json.as_bytes());
-    Ok(to_hex(&hasher.finalize()))
-}
-
-fn verify_records(records: &[AuditRecord]) -> Result<(), AuditStoreError> {
-    let mut expected_prev = GENESIS_HASH.to_string();
-    for (idx, record) in records.iter().enumerate() {
-        let expected_seq = idx as u64 + 1;
-        if record.seq != expected_seq {
-            return Err(AuditStoreError::ChainBroken {
-                seq: record.seq,
-                reason: format!("expected seq {expected_seq}, found {}", record.seq),
-            });
-        }
-        if record.prev_hash != expected_prev {
-            return Err(AuditStoreError::ChainBroken {
-                seq: record.seq,
-                reason: "prev_hash does not match preceding record".into(),
-            });
-        }
-        let recomputed = compute_hash(record.seq, &record.prev_hash, &record.event)?;
-        if recomputed != record.hash {
-            return Err(AuditStoreError::ChainBroken {
-                seq: record.seq,
-                reason: "stored hash does not match recomputed hash — record was altered".into(),
-            });
-        }
-        expected_prev = record.hash.clone();
-    }
-    Ok(())
-}
-
-/// Append-only, hash-chained audit log backed by a single file.
-///
-/// Not concurrency-safe across processes (single-writer assumption for
-/// stage 1; a durable multi-writer backend is stage-2 scope — see
-/// `docs/roadmap.md`).
+/// Append-only, hash-chained audit log.
 #[derive(Debug)]
 pub struct FileAuditStore {
-    path: PathBuf,
-    last_seq: u64,
-    last_hash: String,
-    max_bytes: u64,
+    chain: ChainFile<AuditEvent>,
 }
 
 impl FileAuditStore {
-    /// Open (or create) an append-only audit log at `path`, recovering chain
-    /// state (last sequence number + last hash) from any existing content.
+    /// Open an audit log, check its chain and compare it with the head file.
+    /// Does not write; the first [`Self::append`] creates a missing log.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, AuditStoreError> {
         Self::open_with_limit(path, audit_max_bytes())
     }
@@ -150,99 +64,34 @@ impl FileAuditStore {
         path: impl AsRef<Path>,
         max_bytes: u64,
     ) -> Result<Self, AuditStoreError> {
-        let path = path.as_ref().to_path_buf();
-        let (last_seq, last_hash) = if path.exists() {
-            let records = Self::read_records(&path)?;
-            verify_records(&records)?;
-            match records.last() {
-                Some(r) => (r.seq, r.hash.clone()),
-                None => (0, GENESIS_HASH.to_string()),
-            }
-        } else {
-            (0, GENESIS_HASH.to_string())
-        };
-        Ok(Self {
-            path,
-            last_seq,
-            last_hash,
-            max_bytes,
-        })
-    }
-
-    fn read_records(path: &Path) -> Result<Vec<AuditRecord>, AuditStoreError> {
-        let file = File::open(path).map_err(|source| AuditStoreError::Io {
-            path: path.display().to_string(),
-            source,
-        })?;
-        let reader = BufReader::new(file);
-        let mut records = Vec::new();
-        for (idx, line) in reader.lines().enumerate() {
-            let line = line.map_err(|source| AuditStoreError::Io {
-                path: path.display().to_string(),
-                source,
-            })?;
-            if line.trim().is_empty() {
-                continue;
-            }
-            let record: AuditRecord =
-                serde_json::from_str(&line).map_err(|source| AuditStoreError::Corrupt {
-                    path: path.display().to_string(),
-                    line: idx + 1,
-                    reason: source.to_string(),
-                })?;
-            records.push(record);
-        }
-        Ok(records)
+        let path = path.as_ref();
+        let (chain, _) = ChainFile::open(path, head_path(path), max_bytes)?;
+        Ok(Self { chain })
     }
 
     /// Append one event to the chain. Fsync'd before returning, so a
-    /// successful return means the record survives a process crash.
+    /// successful return means the record survives a process crash. On an error
+    /// the log is as before.
     pub fn append(&mut self, event: AuditEvent) -> Result<AuditRecord, AuditStoreError> {
-        let seq = self.last_seq + 1;
-        let hash = compute_hash(seq, &self.last_hash, &event)?;
-        let record = AuditRecord {
-            seq,
-            event,
-            prev_hash: self.last_hash.clone(),
-            hash: hash.clone(),
-        };
-
-        let mut file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.path)
-            .map_err(|source| AuditStoreError::Io {
-                path: self.path.display().to_string(),
-                source,
-            })?;
-        let mut line = serde_json::to_string(&record)?;
-        line.push('\n');
-        let current_len = file.metadata().map(|m| m.len()).unwrap_or(0);
-        if current_len.saturating_add(line.len() as u64) > self.max_bytes {
-            return Err(AuditStoreError::Capacity {
-                path: self.path.display().to_string(),
-                max: self.max_bytes,
-            });
-        }
-        file.write_all(line.as_bytes())
-            .and_then(|_| file.sync_all())
-            .map_err(|source| AuditStoreError::Io {
-                path: self.path.display().to_string(),
-                source,
-            })?;
-
-        self.last_seq = seq;
-        self.last_hash = hash;
-        Ok(record)
+        Ok(self.chain.append(event)?.0)
     }
 
-    /// Read every record back, in append order. Does **not** verify the
-    /// chain — use [`Self::verify_chain`] for that.
+    /// [`Self::verify_chain`], returning number and hash of the last record.
+    /// Compare it with a copy kept elsewhere to detect a log that was replaced
+    /// together with its head file.
+    pub fn verified_head(&self) -> Result<Head, AuditStoreError> {
+        Ok(self
+            .read_all()?
+            .pop()
+            .map_or_else(Head::default, |last| Head {
+                seq: last.seq,
+                hash: last.hash,
+            }))
+    }
+
+    /// Read every record back, in append order, after checking the chain.
     pub fn read_all(&self) -> Result<Vec<AuditRecord>, AuditStoreError> {
-        if !self.path.exists() {
-            return Ok(Vec::new());
-        }
-        Self::read_records(&self.path)
+        self.chain.read()
     }
 
     /// Replay the full chain from disk and confirm no record was altered,
@@ -251,8 +100,7 @@ impl FileAuditStore {
     ///
     /// [`Self::open`] already runs this check; calling it again re-reads the file.
     pub fn verify_chain(&self) -> Result<(), AuditStoreError> {
-        let records = self.read_all()?;
-        verify_records(&records)
+        self.read_all().map(|_| ())
     }
 
     /// Export the full chain as a HELIOS-oriented JSON envelope. The chain
@@ -362,6 +210,23 @@ mod tests {
 
         let err = FileAuditStore::open(&path).expect_err("deleted record must be detected on open");
         assert!(matches!(err, AuditStoreError::ChainBroken { .. }));
+    }
+
+    #[test]
+    fn detects_missing_end_and_missing_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("audit.jsonl");
+        let mut store = FileAuditStore::open(&path).unwrap();
+        for kind in ["access.granted", "data.read", "data.export"] {
+            store.append(sample_event(kind)).unwrap();
+        }
+        let contents = std::fs::read_to_string(&path).unwrap();
+        let first = contents.lines().next().unwrap();
+        std::fs::write(&path, format!("{first}\n")).unwrap();
+        assert!(store.verify_chain().is_err());
+        assert!(FileAuditStore::open(&path).is_err());
+        std::fs::remove_file(&path).unwrap();
+        assert!(FileAuditStore::open(&path).is_err());
     }
 
     #[test]

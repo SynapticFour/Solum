@@ -1974,7 +1974,7 @@ async fn consent_of_one_patient_does_not_decrypt_another() {
 #[tokio::test]
 async fn fhir_id_of_another_patient_cannot_be_overwritten() {
     let token = "fhir-overwrite";
-    let (addr, _dir) = spawn_ephemeral_sidecar(token).await;
+    let (addr, dir) = spawn_ephemeral_sidecar(token).await;
     for subject in ["pat-a", "pat-b"] {
         grant_care_provision_for(&addr.to_string(), token, subject, None).await;
     }
@@ -2086,4 +2086,15 @@ async fn fhir_and_cdr_respect_the_consent_scope() {
         let read = call(addr, token, get.clone(), path, "pat-a", Value::Null).await;
         assert_eq!(read.0, 403, "{path} {}", read.1);
     }
+}
+
+#[tokio::test]
+async fn refused_export_is_logged() {
+    let token = "export-denied";
+    let (addr, dir) = spawn_ephemeral_sidecar(token).await;
+    let get = reqwest::Method::GET;
+    let export = call(addr, token, get, "/v1/audit/export", "-", Value::Null).await;
+    assert_eq!(export.0, 403);
+    let audit = std::fs::read_to_string(dir.path().join("audit.jsonl")).unwrap();
+    assert!(audit.contains("access.denied") && audit.contains("audit_export"));
 }
