@@ -11,7 +11,7 @@
 
 This document freezes descriptions of the Solum workspace that passed local verification on the verified commit. Descriptions are taken from crate docs, profile TOML, and `docs/` — not aspirational product copy.
 
-Push-triggered workflows: **CI**, **Secret Scan**, **CodeQL** (also on pull_request), **Dependency Review** (fail-closed).
+Workflows on push and pull request: see [CI.md](CI.md).
 
 ## Workspace crates
 
@@ -158,7 +158,7 @@ Derived from [roadmap.md](roadmap.md), [profiles.md](profiles.md), [PRODUCT-DEFI
 | FHIR / IHE EEHRxF priority-category depth beyond minimal Patient Summary (labs, discharge, imaging, prescriptions) | `docs/roadmap.md` stage 2 |
 | SaaS operating model | `docs/roadmap.md` stage 2; `docs/ARCHITECTURE.md` / PRODUCT-DEFINITION — on-premise first |
 | Live HELIOS CLI/API signing integration | `docs/helios.md` — **deferred / not productized**; export envelope only |
-| Multi-writer durable audit backend | `crates/audit/src/store.rs` — single-writer assumption for stage 1; multi-writer called stage-2 scope |
+| Multi-host durable audit backend | `crates/chain` locks files, so processes on one host can share them; several hosts are stage-2 scope |
 | Clinical interpretation / diagnosis / therapy support | Out of scope both stages — `docs/roadmap.md`, CONTRIBUTING MDCG boundary |
 | Nigeria / South Africa production profiles | DRAFT scaffolds under `config/profiles/planned/` only — not auto-loaded |
 | Wire Patient Summary encrypt/decrypt into `Deployment` / typed FHIR CLI surface | **Done** — `encrypt_patient_summary_as` / `decrypt_patient_summary_as`; `solum fhir export-ips` |
@@ -174,8 +174,7 @@ Note: `docs/roadmap.md` stage-1 bullet still says “actual field-level encrypti
 ```bash
 git fetch origin tag stage1-baseline-sidecar-custody-2026-08-01
 git checkout stage1-baseline-sidecar-custody-2026-08-01
-# Prerequisites: Rust 1.100 (rust-toolchain.toml) and libsodium
-# (e.g. brew install libsodium / apt install libsodium-dev)
+# Prerequisite: Rust 1.100 (rust-toolchain.toml)
 ./scripts/verify.sh
 ```
 

@@ -181,7 +181,7 @@ The following are **accepted or open limitations** of the current baseline, rest
 
 11. **Known third-party advisory (RSA / Marvin Attack)** is tracked and intentionally ignored pending upstream migration away from RSA-based JWT paths — not introduced by Solum’s Crypt4GH field encryption itself. Details: [BASELINE.md](../BASELINE.md); [LICENSE-COMPATIBILITY.md](../../LICENSE-COMPATIBILITY.md).
 
-12. **Single-writer audit store; no multi-instance audit backend** in Stage 1. ([BASELINE.md](../BASELINE.md))
+12. **Audit store for one host; no multi-host audit backend** in Stage 1. ([BASELINE.md](../BASELINE.md))
 
 13. **Binary install via GitHub Release is prepared but only after a verified SemVer `v*` tag.** The Release workflow can be dry-run via `workflow_dispatch` (`create_release=false`) and now builds `solum-sidecar` as well as `solum`. Until a `v*` tag exists, install from source (see [DEPLOYMENT-RUNBOOK.md](DEPLOYMENT-RUNBOOK.md) §1 and [RELEASING.md](../../RELEASING.md)).
 

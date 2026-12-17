@@ -80,7 +80,7 @@ GET `/v1/consent/status`, `/v1/audit/export`, and `/v1/audit/verify` require act
 
 ## 4. Run the sidecar
 
-**Prerequisites:** same as the CLI (Rust toolchain, libsodium). Build from source — see [RELEASING.md](../../RELEASING.md) for the SemVer binary release channel when tagged.
+**Prerequisites:** same as the CLI (Rust toolchain). Build from source — see [RELEASING.md](../../RELEASING.md) for the SemVer binary release channel when tagged.
 
 ```bash
 export SOLUM_SIDECAR_TOKEN='replace-with-a-long-random-secret'
