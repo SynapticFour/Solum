@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-17
+
+Tag `v0.1.5`, a security release with breaking changes. Upgrade from every earlier tag; the entries marked "breaking" say what to change.
+
 - **Security, breaking: an encrypted field opens only for its own patient.** `decrypt` checked consent for the subject in the request, not for the subject of the field, and trusted the field's `category` label. With one consenting patient, a user with `solum:crypto:decrypt` could read any field, also after a revocation, and the log named the wrong patient. Subject and category are now inside the ciphertext (`crypt4gh-v1+bound-v1`). **Fields from 0.1.4 and older are refused; encrypt them again.** See [docs/CRYPTO.md](docs/CRYPTO.md#a-field-belongs-to-one-subject).
 - **Security: AQL is limited to the consented patient's EHR.** A query only had to mention the subject, so `WHERE … != 'A'` returned everyone else. Solum now adds the `ehr_id` filter itself and refuses queries it cannot limit. The subject needs a linked EHR.
 - **Security, breaking: an EHR stays with its patient.** `POST /v1/cdr/subject-link` could point a consenting patient at someone else's EHR. A link is now permanent, and attaching an existing EHR needs the new capability `solum:cdr:link` (role `solum-link-ops` in `config/org-iam/`). `POST /v1/cdr/ehr` returns the existing EHR instead of creating a second one.
