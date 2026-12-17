@@ -2,22 +2,11 @@
 # Baseline verification — run this FIRST in Cursor / any dev machine, before
 # building on top of the current state. Requires rustup (not just system
 # cargo/rustc) so the pin in rust-toolchain.toml is actually honoured.
-# Also needs libsodium headers (crypt4gh → sodiumoxide → libsodium-sys);
-# missing libsodium is warned, not a hard fail — cargo will error later.
 #
 # Usage: ./scripts/verify.sh
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-
-# Soft check: Crypt4GH pulls libsodium-sys; CI installs libsodium-dev on Ubuntu.
-if command -v pkg-config >/dev/null 2>&1; then
-  if ! pkg-config --exists libsodium; then
-    echo "warning: libsodium not found (pkg-config). Install it first — e.g. brew install libsodium / apt install libsodium-dev"
-  fi
-else
-  echo "warning: pkg-config not found; cannot verify libsodium. Install libsodium if cargo build fails on libsodium-sys."
-fi
 
 PINNED_REV="$(grep -v '^#' config/ci/ferrum-revision.txt | head -1 | tr -d '[:space:]')"
 CARGO_REV="$(grep -o 'rev = "[a-f0-9]*"' crates/crypto/Cargo.toml | grep -o '[a-f0-9]\{40\}')"
@@ -79,24 +68,16 @@ echo "ok: default workspace tree has no ferrum-storage"
 cargo run -p solum-example-ferrum-companion
 echo "ok: both reference deployments passed"
 
-echo "== 7b. Ferrum-storage backend (feature-gated; rustc >= 1.94.1) =="
-if rustc +1.94.1 -vV >/dev/null 2>&1; then
-  RUSTUP_TOOLCHAIN=1.94.1 cargo test -p solum-core --features ferrum-storage-backend --lib
-  RUSTUP_TOOLCHAIN=1.94.1 cargo run -p solum-example-ferrum-companion --features storage-backend
-  echo "ok: ferrum-storage-backend feature path passed"
-else
-  echo "SKIP: rustc 1.94.1 not installed (ferrum-storage pulls aws-sdk which needs it)"
-fi
+echo "== 7b. Ferrum-storage backend (feature-gated) =="
+cargo test -p solum-core --features ferrum-storage-backend --lib
+cargo run -p solum-example-ferrum-companion --features storage-backend
+echo "ok: ferrum-storage-backend feature path passed"
 
-echo "== 7c. AWS KMS feature (mocked; rustc >= 1.94.1) =="
-if rustc +1.94.1 -vV >/dev/null 2>&1; then
-  RUSTUP_TOOLCHAIN=1.94.1 cargo test -p solum-crypto --features aws-kms --test aws_kms
-  RUSTUP_TOOLCHAIN=1.94.1 cargo check -p solum-core --features aws-kms
-  RUSTUP_TOOLCHAIN=1.94.1 cargo check -p solum-sidecar --features aws-kms
-  echo "ok: aws-kms feature path passed"
-else
-  echo "SKIP: rustc 1.94.1 not installed (aws-kms feature requires it for AWS SDK)"
-fi
+echo "== 7c. AWS KMS feature (mocked) =="
+cargo test -p solum-crypto --features aws-kms --test aws_kms
+cargo check -p solum-core --features aws-kms
+cargo check -p solum-sidecar --features aws-kms
+echo "ok: aws-kms feature path passed"
 
 echo "== 8. Compliance worked example (Deny paths + retained artifacts) =="
 ./examples/compliance-worked-example/run.sh

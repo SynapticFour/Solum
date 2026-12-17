@@ -1240,11 +1240,11 @@ async fn cdr_facade_write_read_and_audit() {
         comp_res.text().await.unwrap()
     );
     let comp: Value = comp_res.json().await.unwrap();
-    let uid = comp["composition_uid"].as_str().unwrap();
+    let composition = comp["composition_uid"].as_str().unwrap();
 
     let get_res = client()
         .get(format!(
-            "http://{addr}/v1/cdr/ehr/{ehr_id}/composition/{uid}"
+            "http://{addr}/v1/cdr/ehr/{ehr_id}/composition/{composition}"
         ))
         .header(SIDECAR_TOKEN_HEADER, token)
         .header("X-Solum-Actor", "practitioner/h3")

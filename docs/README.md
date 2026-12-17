@@ -8,7 +8,7 @@ Solum enforces jurisdiction policy, translates interchange, and records evidence
 
 | Document | What it is |
 |----------|------------|
-| [GETTING-STARTED.md](GETTING-STARTED.md) | Rust, libsodium, `make prove`, the profile check, and the first CLI commands. |
+| [GETTING-STARTED.md](GETTING-STARTED.md) | Rust, `make prove`, the profile check, and the first CLI commands. |
 
 ## How-to guides
 

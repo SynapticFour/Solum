@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A full disk no longer ruins the log.** A half-written line stayed in the file, the next record was glued to it, and the sidecar did not start again. A failed append is now undone, and a torn line from a crash is set aside as `<file>.torn.<n>`.
 - **The CLI can run next to the sidecar.** Appends take a file lock and continue the other process's chain. The sidecar sees a consent revoked through the CLI at once.
 - Solum warns if a private key file is readable by others and it cannot change that.
+- `checks.yml` runs fmt, clippy and the workspace tests on pull requests and `main`.
+- libsodium is no longer named as a prerequisite or installed in the images; nothing links it since 0.1.3. `FERRUM_GIT_REV` named an old Ferrum revision; a test now compares it with the pin.
 - **Fixed:** a `Patient` write cleared the subject link's `ehr_id`. After a size rotation, records in the rotated FHIR and subject-link files were missing after a restart.
 - **Ferrum v0.5.0 and crypt4gh-rs v0.4.1-s4.4.** `ferrum-core` / `ferrum-storage` move to Ferrum tag v0.5.0 (`32515ba`); Ferrum's breaking change in v0.5.0 removes deprecated HTTP paths and does not touch these crates. crypt4gh-rs s4.4 (`9bd5460`) fixes the library (full input on short reads, low-order keys refused, every key tried); Solum passes `None` for the whole input, so the new "empty span is an error" rule does not apply. No Solum code change.
 

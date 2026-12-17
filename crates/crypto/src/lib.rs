@@ -45,7 +45,7 @@ use zeroize::ZeroizeOnDrop;
 pub use crypt4gh::Keys as Crypt4ghKeys;
 
 /// Git revision pinned in `Cargo.toml` (mirror `config/ci/ferrum-revision.txt`).
-pub const FERRUM_GIT_REV: &str = "2bd147c99735866ac9cfb530f62ef984c8efce8b";
+pub const FERRUM_GIT_REV: &str = "32515ba6d16c9d8b12ce6689f21c836a7c3e95c8";
 
 /// Upstream repository URL.
 pub const FERRUM_GIT_URL: &str = "https://github.com/SynapticFour/Ferrum.git";
@@ -585,5 +585,11 @@ mod tests {
         assert!(validate_field_category(&gate, "laboratory_results").is_ok());
         let err = validate_field_category(&gate, "not-a-category").unwrap_err();
         assert!(matches!(err, CryptoError::CategoryNotRecognised { .. }));
+    }
+
+    #[test]
+    fn ferrum_revision_matches_the_pin() {
+        let manifest = include_str!("../Cargo.toml");
+        assert!(manifest.contains(&format!("rev = \"{FERRUM_GIT_REV}\"")));
     }
 }

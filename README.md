@@ -1,6 +1,6 @@
 # Solum
 
-Solum decides, when someone asks, whether this person may see this patient's data for this purpose right now. Without a valid consent, nothing is returned. Every attempt, allowed or refused, is written into a log that shows a later change.
+Solum decides, when someone asks, whether this person may see this patient's data for this purpose right now. Without a valid consent, nothing is returned. Every attempt, allowed or refused, is written into a log that shows later changes.
 
 It records that consent, checks whether access to a field is allowed, and writes the log. It runs as its own program beside the practice, clinic, or health-information system a manufacturer already ships.
 
@@ -8,7 +8,7 @@ For a manufacturer of that software.
 
 **Status: Early use.** Stage 1, evaluation. Registry: SOLUM-MATURITY-001. This status is not a production hospital deployment and not a certificate.
 
-[![CI](https://github.com/SynapticFour/Solum/actions/workflows/ci.yml/badge.svg)](https://github.com/SynapticFour/Solum/actions/workflows/ci.yml)
+[![Checks](https://github.com/SynapticFour/Solum/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/SynapticFour/Solum/actions/workflows/checks.yml)
 [![License: BUSL-1.1](https://img.shields.io/badge/License-BUSL-1.1-blue.svg)](LICENSE)
 [![Rust 1.100](https://img.shields.io/badge/rust-1.100-orange.svg)](rust-toolchain.toml)
 
@@ -26,7 +26,7 @@ GitHub may label this Other. The SPDX identifier is BUSL-1.1.
 
 - Stage 1. Not production-tested. Not a hospital record system. Solum does not interpret findings and does not replace a certificate. Registry: SOLUM-MATURITY-001, SOLUM-USE-001, SOLUM-SIDECAR-001.
 - The Kenya profile (`config/profiles/kenya-dpa.toml`) is for evaluation only. The Nigeria and South Africa files under `config/profiles/planned/` are draft scaffolds. They are not loaded with the shipping profiles. Registry: SOLUM-MATURITY-001.
-- Solum does not decide the consent. A failed log write does not let the call succeed. The log is a hash chain: a later edit of the file shows up when the chain is checked. The chain is not a signature. Signing an export is [HELIOS](https://github.com/SynapticFour/HELIOS), a separate program, and Solum does not call it. A status read writes no log line. On a grant, the consent line is stored before the log line. Older library functions without the capability check are not the HTTP path. Registry: SOLUM-ACCESS-001, SOLUM-FLOW-001.
+- Solum does not decide the consent. A failed log write does not let the call succeed. The log and the consent store are hash chains with a head file: an edited, cut, replaced or deleted file shows up. Someone who can write a file and its head file can still forge a matching pair, so keep the head, or copies of it, elsewhere ([Security overview](docs/customer/SECURITY-OVERVIEW.md#6-audit-trail)). The chain is not a signature. Signing an export is [HELIOS](https://github.com/SynapticFour/HELIOS), a separate program, and Solum does not call it. A status read writes no log line. On a grant, the log line is stored before the consent takes effect. Older library functions without the capability check are not the HTTP path. Registry: SOLUM-ACCESS-001, SOLUM-FLOW-001.
 - Consent and the log sit in files whose paths the operator sets (`--audit`, `--consent-store`). The region is the operator's statement at startup (`SOLUM_STORAGE_REGION`). That statement is not proof of where the machine is. The operator can point the program at another store, at the optional clinical store, or at a key service. This page does not say that data never leaves the premises. Registry: SOLUM-DATA-LOCATION-001.
 - The getting-started guide, the integration guide, and the operator handbook describe setup. They do not state support terms, and they do not say that Synaptic Four operates the system. Registry: SOLUM-HANDOVER-001.
 - [Solum-Demo](https://github.com/SynapticFour/Solum-Demo) uses the `dev-local` profile: ephemeral keys and a capability list sent by the caller. That posture is not a customer evaluation. Pilot profiles refuse it.
@@ -35,7 +35,7 @@ GitHub may label this Other. The SPDX identifier is BUSL-1.1.
 
 ## Quick start
 
-Prerequisites: Rust 1.100, pinned in `rust-toolchain.toml`, and libsodium. On macOS that library is `brew install libsodium`. On Debian it is the `libsodium-dev` package.
+Prerequisite: Rust 1.100, pinned in `rust-toolchain.toml`.
 
 ```bash
 make prove
@@ -51,7 +51,7 @@ You should see `ok: profile 'eu-ehds' (jurisdiction EU) matches runtime configur
 
 `SOLUM_STORAGE_REGION=us-east-1` with the same profile exits non-zero and prints `fatal:` and the error. These commands do not leave a server running.
 
-A longer path that needs another repository: [Solum-Demo](https://github.com/SynapticFour/Solum-Demo), then `make up` and `make smoke-ci`. That path needs Docker. It follows Solum tag v0.1.3, which is not this repository's default branch.
+A longer path that needs another repository: [Solum-Demo](https://github.com/SynapticFour/Solum-Demo), then `make up` and `make smoke-ci`. That path needs Docker. It follows the Solum release tag named in its `PINNED_VERSIONS.txt`, not this repository's default branch.
 
 ## Documentation
 

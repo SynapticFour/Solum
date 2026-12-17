@@ -26,7 +26,6 @@ From the repository README / contributing docs:
 | Requirement | Notes |
 |-------------|--------|
 | Rust **1.100** | Via `rust-toolchain.toml` / rustup |
-| **libsodium** development library | Required by Crypt4GH (e.g. `brew install libsodium` on macOS, `apt install libsodium-dev` on Linux) |
 | Git checkout of Solum | Prefer a **baseline tag** listed in [BASELINE.md](../BASELINE.md) for reproducible pilots |
 
 Example build/run (from README):
@@ -226,7 +225,7 @@ Library callers that still invoke grant/revoke/encrypt/decrypt with a plain acto
 | Verify hash chain | `solum … audit verify --audit …` | Detects tampering / broken chain for the file store |
 | Retention | Per profile `retention` section | Days are a policy floor. Façade JSONL rotates at `SOLUM_JSONL_MAX_BYTES` (default 256 MiB). Audit chain **refuses** appends above `SOLUM_AUDIT_MAX_BYTES` (default 512 MiB) — archive the sealed file; do not silently drop evidence. |
 
-**Single-writer assumption:** Stage 1’s durable file audit store is designed for **one writer**. Do not run multiple Solum instances appending to the same audit file concurrently — multi-writer backends are out of this baseline. ([BASELINE.md](../BASELINE.md))
+**One host:** Solum processes on one host can share the audit log and consent store, for example the CLI next to the sidecar; appends take a file lock. Do not let several hosts write the same files over a network share.
 
 Back up audit and consent store files with the same diligence as other regulated logs. Solum’s hash chain detects post-write tampering of the log file; it does not replace offline backups.
 
@@ -262,7 +261,7 @@ High-signal operational reminders:
 - Library plain-string actors = no capability enforcement (CLI uses `--capability`, fail-closed if omitted)
 - Kenya profile = draft only
 - GitHub Release binaries available only after a verified `v*` tag (otherwise from-source)
-- Audit store = single writer; HELIOS live signing not productized
+- Audit store = one host; HELIOS live signing not productized
 - AWS KMS provisioning = optional feature `aws-kms` (CLI + sidecar); envelope, not HSM
 
 ---
