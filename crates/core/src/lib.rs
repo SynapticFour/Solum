@@ -1966,7 +1966,7 @@ mod tests {
         deployment
             .grant_consent_as("p", "care_provision", vec![], &actor)
             .unwrap();
-        let mut encrypt = |deployment: &mut Deployment<_>| {
+        let encrypt = |deployment: &mut Deployment<_>| {
             deployment.encrypt_field_as(
                 "patient_summary",
                 b"x",
