@@ -1974,7 +1974,7 @@ async fn consent_of_one_patient_does_not_decrypt_another() {
 #[tokio::test]
 async fn fhir_id_of_another_patient_cannot_be_overwritten() {
     let token = "fhir-overwrite";
-    let (addr, dir) = spawn_ephemeral_sidecar(token).await;
+    let (addr, _dir) = spawn_ephemeral_sidecar(token).await;
     for subject in ["pat-a", "pat-b"] {
         grant_care_provision_for(&addr.to_string(), token, subject, None).await;
     }
