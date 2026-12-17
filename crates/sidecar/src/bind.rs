@@ -15,19 +15,16 @@ pub fn fhir_resource_belongs_to_subject(
     if resource_type == "Patient" {
         return id == subject || resource.get("id").and_then(|v| v.as_str()) == Some(subject);
     }
-    if let Some(r) = resource
-        .pointer("/subject/reference")
-        .and_then(|v| v.as_str())
-    {
-        return reference_matches_subject(r, subject);
-    }
-    if let Some(r) = resource
-        .pointer("/patient/reference")
-        .and_then(|v| v.as_str())
-    {
-        return reference_matches_subject(r, subject);
-    }
-    false
+    // A resource that names two patients belongs to neither.
+    let mut references = ["/subject", "/patient"]
+        .iter()
+        .filter_map(|pointer| resource.pointer(pointer))
+        .map(|holder| holder.get("reference").and_then(Value::as_str))
+        .peekable();
+    references.peek().is_some()
+        && references.all(|reference| {
+            reference.is_some_and(|reference| reference_matches_subject(reference, subject))
+        })
 }
 
 fn reference_matches_subject(reference: &str, subject: &str) -> bool {
@@ -79,6 +76,23 @@ mod tests {
             &r,
             "patient/99"
         ));
+    }
+
+    #[test]
+    fn two_different_patients_are_denied() {
+        let r = json!({
+            "resourceType": "AllergyIntolerance",
+            "subject": {"reference": "Patient/a"},
+            "patient": {"reference": "Patient/b"}
+        });
+        for subject in ["a", "b"] {
+            assert!(!fhir_resource_belongs_to_subject(
+                "AllergyIntolerance",
+                "x",
+                &r,
+                subject
+            ));
+        }
     }
 
     #[test]

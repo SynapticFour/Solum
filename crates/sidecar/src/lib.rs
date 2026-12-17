@@ -64,7 +64,7 @@ pub use listen::{
     authorize_internal_bind, internal_bind_env_allowed, plaintext_http_env_allowed,
     validate_listen_bind, InternalBindRequest,
 };
-pub use subject_link::{SubjectLink, SubjectLinkStore};
+pub use subject_link::{SubjectLink, SubjectLinkError, SubjectLinkStore};
 
 use std::fs;
 use std::net::SocketAddr;
@@ -84,17 +84,18 @@ use serde::{Deserialize, Serialize};
 use solum_auth_verify::{JwksVerifier, VerifyConfig};
 use solum_core::audit::{events as audit_events, FileAuditStore};
 use solum_core::crypto::{
-    Crypt4ghKeyProvider, Crypt4ghKeys, CustomerHeldKeyProvider, EncryptedField,
+    Crypt4ghKeyProvider, Crypt4ghKeys, CryptoError, CustomerHeldKeyProvider, EncryptedField,
     EphemeralTestKeyProvider, KeyCustody, KeyRef,
 };
 use solum_core::profiles::TransferMechanism;
 use solum_core::{
     apply_runtime_env_overrides, example_eu_runtime, query_consent_status,
-    require_operator_region_attestation, Deployment, SolumActor, SolumError,
+    require_operator_region_attestation, Deployment, SolumActor, SolumError, CONSENT_CATEGORY_CDR,
+    CONSENT_CATEGORY_FHIR, CONSENT_CATEGORY_SUBJECT_LINK,
 };
 use solum_identity::OrgCapMapping;
 use solum_openehr::{
-    aql_binds_subject, OpenEhrAdapter, OpenEhrError, PINNED_TEMPLATE_ID, PINNED_TEMPLATE_OPT,
+    scope_aql_to_ehr, OpenEhrAdapter, OpenEhrError, PINNED_TEMPLATE_ID, PINNED_TEMPLATE_OPT,
 };
 use subtle::ConstantTimeEq;
 use tower_http::trace::TraceLayer;
@@ -984,6 +985,9 @@ struct ErrorBody {
 
 fn map_solum_err(err: SolumError) -> Response {
     match err {
+        SolumError::Crypto(e @ (CryptoError::FieldNotBound | CryptoError::FieldUnbound)) => {
+            object_not_bound(e.to_string())
+        }
         SolumError::Authorization(_) | SolumError::ConsentDenied { .. } => (
             StatusCode::FORBIDDEN,
             Json(ErrorBody {
@@ -1423,7 +1427,7 @@ fn map_openehr_err(err: OpenEhrError) -> Response {
             }),
         )
             .into_response(),
-        OpenEhrError::AqlRejected => (
+        OpenEhrError::AqlRejected | OpenEhrError::AqlNotScopable(_) => (
             StatusCode::BAD_REQUEST,
             Json(ErrorBody {
                 error: "aql_rejected".into(),
@@ -1555,20 +1559,7 @@ async fn require_ehr_bound_to_subject(
     ehr_id: &str,
 ) -> Result<(), Response> {
     let store = state.subject_link_store.lock().await;
-    let bound = match store.get(subject) {
-        Ok(v) => v.and_then(|l| l.ehr_id),
-        Err(e) => {
-            return Err((
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ErrorBody {
-                    error: "internal".into(),
-                    message: e,
-                }),
-            )
-                .into_response());
-        }
-    };
-    if bound.as_deref() == Some(ehr_id) {
+    if store.ehr_id(subject) == Some(ehr_id) {
         Ok(())
     } else {
         Err(object_not_bound(format!(
@@ -1584,14 +1575,13 @@ async fn upsert_subject_ehr_link(
     ehr_id: &str,
 ) -> Result<(), String> {
     let mut store = state.subject_link_store.lock().await;
-    let mut link = store.get(subject)?.unwrap_or(SubjectLink {
-        solum_subject_id: subject.to_string(),
-        ferrum_drs_id: None,
-        phenopacket_id: None,
-        ehr_id: None,
-    });
-    link.ehr_id = Some(ehr_id.to_string());
-    store.upsert(&state.keys, &link)?;
+    let link = SubjectLink {
+        ehr_id: Some(ehr_id.to_string()),
+        ..SubjectLink::new(subject)
+    };
+    store
+        .upsert(&state.keys, &link)
+        .map_err(|e| format!("subject-link: {e:?}"))?;
     drop(store);
     let mut dep = state.deployment.lock().await;
     let mut details = serde_json::Map::new();
@@ -1617,11 +1607,12 @@ async fn authorize_cdr_write_consented(
     actor: &SolumActor,
     subject: &str,
     purpose: &str,
+    category: &str,
     operation: &str,
 ) -> Result<(), Response> {
     let mut dep = state.deployment.lock().await;
     dep.authorize_cdr_write_as(actor).map_err(map_solum_err)?;
-    dep.require_consent_as(actor, subject, purpose, operation)
+    dep.require_consent_for_category(actor, subject, purpose, category, operation)
         .map_err(map_solum_err)
 }
 
@@ -1631,11 +1622,12 @@ async fn authorize_cdr_read_consented(
     actor: &SolumActor,
     subject: &str,
     purpose: &str,
+    category: &str,
     operation: &str,
 ) -> Result<(), Response> {
     let mut dep = state.deployment.lock().await;
     dep.authorize_cdr_read_as(actor).map_err(map_solum_err)?;
-    dep.require_consent_as(actor, subject, purpose, operation)
+    dep.require_consent_for_category(actor, subject, purpose, category, operation)
         .map_err(map_solum_err)
 }
 
@@ -1724,10 +1716,27 @@ async fn cdr_create_ehr(
             Ok(v) => v,
             Err(r) => return *r,
         };
-    if let Err(e) =
-        authorize_cdr_write_consented(&state, &actor, &subject, &purpose, "cdr_create_ehr").await
+    if let Err(e) = authorize_cdr_write_consented(
+        &state,
+        &actor,
+        &subject,
+        &purpose,
+        CONSENT_CATEGORY_CDR,
+        "cdr_create_ehr",
+    )
+    .await
     {
         return e;
+    }
+    // One EHR per subject: a second one would leave the first without an owner.
+    let existing = state
+        .subject_link_store
+        .lock()
+        .await
+        .ehr_id(&subject)
+        .map(str::to_string);
+    if let Some(ehr_id) = existing {
+        return (StatusCode::OK, Json(CdrEhrResponse { ehr_id })).into_response();
     }
     let ehr_id = match client.create_ehr().await {
         Ok(id) => id,
@@ -1769,9 +1778,15 @@ async fn cdr_commit_composition(
             Ok(v) => v,
             Err(r) => return *r,
         };
-    if let Err(e) =
-        authorize_cdr_write_consented(&state, &actor, &subject, &purpose, "cdr_commit_composition")
-            .await
+    if let Err(e) = authorize_cdr_write_consented(
+        &state,
+        &actor,
+        &subject,
+        &purpose,
+        CONSENT_CATEGORY_CDR,
+        "cdr_commit_composition",
+    )
+    .await
     {
         return e;
     }
@@ -1851,9 +1866,15 @@ async fn cdr_get_composition(
         Ok(v) => v,
         Err(r) => return *r,
     };
-    if let Err(e) =
-        authorize_cdr_read_consented(&state, &actor, &subject, &purpose, "cdr_get_composition")
-            .await
+    if let Err(e) = authorize_cdr_read_consented(
+        &state,
+        &actor,
+        &subject,
+        &purpose,
+        CONSENT_CATEGORY_CDR,
+        "cdr_get_composition",
+    )
+    .await
     {
         return e;
     }
@@ -1896,28 +1917,36 @@ async fn cdr_aql(
             Ok(v) => v,
             Err(r) => return *r,
         };
-    if let Err(e) =
-        authorize_cdr_read_consented(&state, &actor, &subject, &purpose, "cdr_aql").await
+    if let Err(e) = authorize_cdr_read_consented(
+        &state,
+        &actor,
+        &subject,
+        &purpose,
+        CONSENT_CATEGORY_CDR,
+        "cdr_aql",
+    )
+    .await
     {
         return e;
     }
-    if !aql_binds_subject(&body.q, &subject) {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(ErrorBody {
-                error: "bad_request".into(),
-                message: format!(
-                    "AQL must quote the consented subject '{subject}' (fail-closed object bind)"
-                ),
-            }),
-        )
-            .into_response();
-    }
+    let ehr_id = state
+        .subject_link_store
+        .lock()
+        .await
+        .ehr_id(&subject)
+        .map(str::to_string);
+    let Some(ehr_id) = ehr_id else {
+        return object_not_bound(format!("no EHR is linked to consented subject '{subject}'"));
+    };
+    let query = match scope_aql_to_ehr(&body.q, &ehr_id) {
+        Ok(query) => query,
+        Err(e) => return map_openehr_err(e),
+    };
     let client = match state.openehr.client() {
         Ok(c) => c,
         Err(e) => return map_openehr_err(e),
     };
-    let result = match client.execute_aql(&body.q).await {
+    let result = match client.execute_aql(&query).await {
         Ok(v) => v,
         Err(e) => return map_openehr_err(e),
     };
@@ -2012,15 +2041,32 @@ async fn fhir_create(
     if let Err(resp) = require_fhir_bound_to_subject(&resource_type, &body.resource, &subject) {
         return *resp;
     }
-    if let Err(e) =
-        authorize_cdr_write_consented(&state, &actor, &subject, &purpose, "fhir_create").await
+    if let Err(e) = authorize_cdr_write_consented(
+        &state,
+        &actor,
+        &subject,
+        &purpose,
+        CONSENT_CATEGORY_FHIR,
+        "fhir_create",
+    )
+    .await
     {
         return e;
     }
 
     let link_cdr = body.link_cdr.unwrap_or(false);
-    match persist_fhir_resource(&state, &actor, &resource_type, body.resource, link_cdr).await {
+    match persist_fhir_resource(
+        &state,
+        &actor,
+        &subject,
+        &resource_type,
+        body.resource,
+        link_cdr,
+    )
+    .await
+    {
         Ok(stored) => (StatusCode::CREATED, Json(stored.resource)).into_response(),
+        Err(msg) if msg.starts_with(FHIR_ID_TAKEN) => object_not_bound(msg),
         Err(msg)
             if msg.starts_with("body resourceType")
                 || msg.starts_with("Patient.id")
@@ -2046,6 +2092,9 @@ async fn fhir_create(
     }
 }
 
+/// Start of the error for an id that another subject's resource already uses.
+const FHIR_ID_TAKEN: &str = "id conflict:";
+
 struct PersistFhirOk {
     resource: serde_json::Value,
     ehr_id: Option<String>,
@@ -2056,6 +2105,7 @@ struct PersistFhirOk {
 async fn persist_fhir_resource(
     state: &AppState,
     actor: &solum_core::SolumActor,
+    subject: &str,
     resource_type: &str,
     mut resource: serde_json::Value,
     link_cdr: bool,
@@ -2107,20 +2157,29 @@ async fn persist_fhir_resource(
     };
     {
         let mut store = state.fhir_store.lock().await;
+        let taken = store.get(resource_type, &id)?.is_some_and(|existing| {
+            !crate::bind::fhir_resource_belongs_to_subject(
+                resource_type,
+                &id,
+                &existing.resource,
+                subject,
+            )
+        });
+        if taken {
+            return Err(format!(
+                "{FHIR_ID_TAKEN} {resource_type}/{id} belongs to another subject"
+            ));
+        }
         store.upsert(&state.keys, &stored)?;
     }
 
     // Patient → subject bridge (H3.3): same id string partners should use as Ferrum solum_subject.
     if resource_type == "Patient" {
-        let link = SubjectLink {
-            solum_subject_id: id.clone(),
-            ferrum_drs_id: None,
-            phenopacket_id: None,
-            ehr_id: None,
-        };
         {
             let mut store = state.subject_link_store.lock().await;
-            store.upsert(&state.keys, &link)?;
+            store
+                .upsert(&state.keys, &SubjectLink::new(&id))
+                .map_err(|e| format!("subject-link: {e:?}"))?;
         }
         let mut dep = state.deployment.lock().await;
         let mut details = serde_json::Map::new();
@@ -2193,8 +2252,15 @@ async fn migrate_dual_write(
             Ok(v) => v,
             Err(r) => return *r,
         };
-    if let Err(e) =
-        authorize_cdr_write_consented(&state, &actor, &subject, &purpose, "dual_write").await
+    if let Err(e) = authorize_cdr_write_consented(
+        &state,
+        &actor,
+        &subject,
+        &purpose,
+        CONSENT_CATEGORY_FHIR,
+        "dual_write",
+    )
+    .await
     {
         return e;
     }
@@ -2226,6 +2292,7 @@ async fn migrate_dual_write(
     match persist_fhir_resource(
         &state,
         &actor,
+        &subject,
         &resource_type,
         body.resource.clone(),
         link_cdr,
@@ -2262,6 +2329,7 @@ async fn migrate_dual_write(
             )
                 .into_response()
         }
+        Err(reason) if reason.starts_with(FHIR_ID_TAKEN) => object_not_bound(reason),
         Err(reason) => {
             let row = solum_core::dead_letter_row(
                 &reason,
@@ -2372,8 +2440,15 @@ async fn fhir_get(
         Ok(v) => v,
         Err(r) => return *r,
     };
-    if let Err(e) =
-        authorize_cdr_read_consented(&state, &actor, &subject, &purpose, "fhir_get").await
+    if let Err(e) = authorize_cdr_read_consented(
+        &state,
+        &actor,
+        &subject,
+        &purpose,
+        CONSENT_CATEGORY_FHIR,
+        "fhir_get",
+    )
+    .await
     {
         return e;
     }
@@ -2434,6 +2509,35 @@ pub struct SubjectLinkBody {
     pub ehr_id: Option<String>,
 }
 
+fn map_subject_link_err(err: SubjectLinkError) -> Response {
+    let (status, error, message) = match err {
+        SubjectLinkError::InvalidEhrId => (
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "ehr_id has unexpected characters".to_string(),
+        ),
+        SubjectLinkError::SubjectHasEhr => (
+            StatusCode::CONFLICT,
+            "ehr_conflict",
+            "the subject is already linked to another EHR".to_string(),
+        ),
+        SubjectLinkError::EhrTaken => {
+            return object_not_bound("the EHR is linked to another subject");
+        }
+        SubjectLinkError::Store(message) => {
+            (StatusCode::INTERNAL_SERVER_ERROR, "internal", message)
+        }
+    };
+    (
+        status,
+        Json(ErrorBody {
+            error: error.into(),
+            message,
+        }),
+    )
+        .into_response()
+}
+
 async fn subject_link_upsert(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -2453,6 +2557,7 @@ async fn subject_link_upsert(
         &actor,
         &body.solum_subject_id,
         &purpose,
+        CONSENT_CATEGORY_SUBJECT_LINK,
         "subject_link_upsert",
     )
     .await
@@ -2465,19 +2570,27 @@ async fn subject_link_upsert(
         phenopacket_id: body.phenopacket_id.clone(),
         ehr_id: body.ehr_id.clone(),
     };
-    {
-        let mut store = state.subject_link_store.lock().await;
-        if let Err(e) = store.upsert(&state.keys, &link) {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ErrorBody {
-                    error: "internal".into(),
-                    message: e,
-                }),
-            )
-                .into_response();
+    let known_ehr = state
+        .subject_link_store
+        .lock()
+        .await
+        .ehr_id(&link.solum_subject_id)
+        .map(str::to_string);
+    if link.ehr_id.is_some() && link.ehr_id != known_ehr {
+        let mut dep = state.deployment.lock().await;
+        if let Err(e) = dep.authorize_cdr_link_as(&actor) {
+            return map_solum_err(e);
         }
     }
+    let stored = state
+        .subject_link_store
+        .lock()
+        .await
+        .upsert(&state.keys, &link);
+    let link = match stored {
+        Ok(link) => link,
+        Err(e) => return map_subject_link_err(e),
+    };
     {
         let mut dep = state.deployment.lock().await;
         let mut details = serde_json::Map::new();
@@ -2503,8 +2616,15 @@ async fn subject_link_get(
         Ok(v) => v,
         Err(r) => return *r,
     };
-    if let Err(e) =
-        authorize_cdr_read_consented(&state, &actor, &subject, &purpose, "subject_link_get").await
+    if let Err(e) = authorize_cdr_read_consented(
+        &state,
+        &actor,
+        &subject,
+        &purpose,
+        CONSENT_CATEGORY_SUBJECT_LINK,
+        "subject_link_get",
+    )
+    .await
     {
         return e;
     }
@@ -2513,22 +2633,12 @@ async fn subject_link_get(
             "subject-link '{solum_subject_id}' is not the consented subject '{subject}'"
         ));
     }
-    let found = {
-        let store = state.subject_link_store.lock().await;
-        match store.get(&solum_subject_id) {
-            Ok(v) => v,
-            Err(e) => {
-                return (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(ErrorBody {
-                        error: "internal".into(),
-                        message: e,
-                    }),
-                )
-                    .into_response();
-            }
-        }
-    };
+    let found = state
+        .subject_link_store
+        .lock()
+        .await
+        .get(&solum_subject_id)
+        .cloned();
     match found {
         Some(link) => (StatusCode::OK, Json(link)).into_response(),
         None => (

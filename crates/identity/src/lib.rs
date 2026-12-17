@@ -116,6 +116,8 @@ pub const CAP_CRYPTO_DECRYPT: &str = "solum:crypto:decrypt";
 pub const CAP_CDR_WRITE: &str = "solum:cdr:write";
 /// H3.0 Track B — read composition (and related CDR GET) via façade.
 pub const CAP_CDR_READ: &str = "solum:cdr:read";
+/// H3.3 — attach an existing EHR id to a subject. Not implied by `solum:cdr:write`.
+pub const CAP_CDR_LINK: &str = "solum:cdr:link";
 /// Export the hash-chained audit log (contains subject/purpose metadata).
 pub const CAP_AUDIT_EXPORT: &str = "solum:audit:export";
 /// Verify the audit hash chain (integrity check; still an authenticated op).

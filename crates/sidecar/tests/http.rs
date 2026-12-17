@@ -158,7 +158,7 @@ async fn grant_care_provision_for(addr: &str, token: &str, subject: &str, bearer
             "purpose": "care_provision",
             "actor": "practitioner/7",
             "capability": ["solum:consent:grant"],
-            "scope": ["patient_summary"]
+            "scope": ["patient_summary", "clinical_cdr", "fhir_resource", "subject_link"]
         }));
     if let Some(jwt) = bearer {
         req = req.header("Authorization", format!("Bearer {jwt}"));
@@ -1077,10 +1077,10 @@ async fn spawn_mock_ehrbase() -> SocketAddr {
         )
         .route(
             "/ehrbase/rest/openehr/v1/query/aql",
-            post(|| async {
-                axum::Json(serde_json::json!({
+            post(|Json(body): Json<Value>| async move {
+                Json(serde_json::json!({
                     "meta": { "_type": "RESULTSET" },
-                    "q": "SELECT c FROM EHR e CONTAINS COMPOSITION c",
+                    "q": body["q"],
                     "rows": []
                 }))
             }),
@@ -1320,6 +1320,16 @@ async fn aql_rejected_without_select() {
     let (addr, _dir) =
         spawn_ephemeral_sidecar_with_ehrbase(token, format!("http://{ehr}/ehrbase")).await;
     grant_care_provision_http(&addr.to_string(), token).await;
+    let ehr = call(
+        addr,
+        token,
+        reqwest::Method::POST,
+        "/v1/cdr/ehr",
+        "patient/42",
+        serde_json::json!({}),
+    )
+    .await;
+    assert_eq!(ehr.0, 201, "{}", ehr.1);
     let res = client()
         .post(format!("http://{addr}/v1/cdr/aql"))
         .header(SIDECAR_TOKEN_HEADER, token)
@@ -1334,31 +1344,6 @@ async fn aql_rejected_without_select() {
         .await
         .unwrap();
     assert_eq!(res.status(), 400, "body={}", res.text().await.unwrap());
-}
-
-#[tokio::test]
-async fn aql_allowlisted_ok() {
-    let ehr = spawn_mock_ehrbase().await;
-    let token = "aql-ok-token";
-    let (addr, dir) =
-        spawn_ephemeral_sidecar_with_ehrbase(token, format!("http://{ehr}/ehrbase")).await;
-    grant_care_provision_http(&addr.to_string(), token).await;
-    let res = client()
-        .post(format!("http://{addr}/v1/cdr/aql"))
-        .header(SIDECAR_TOKEN_HEADER, token)
-        .json(&serde_json::json!({
-            "actor": "practitioner/h3",
-            "capability": ["solum:cdr:read"],
-            "subject": "patient/42",
-            "purpose": "care_provision",
-            "q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c WHERE e/ehr_id/value = 'patient/42'"
-        }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(res.status(), 200, "body={}", res.text().await.unwrap());
-    let audit = std::fs::read_to_string(dir.path().join("audit.jsonl")).unwrap();
-    assert!(audit.contains("cdr.aql.executed"));
 }
 
 #[tokio::test]
@@ -1801,29 +1786,6 @@ async fn fhir_get_rejects_cross_subject_idor() {
 }
 
 #[tokio::test]
-async fn aql_without_quoted_subject_is_rejected() {
-    let ehr = spawn_mock_ehrbase().await;
-    let token = "aql-idor";
-    let (addr, _dir) =
-        spawn_ephemeral_sidecar_with_ehrbase(token, format!("http://{ehr}/ehrbase")).await;
-    grant_care_provision_http(&addr.to_string(), token).await;
-    let res = client()
-        .post(format!("http://{addr}/v1/cdr/aql"))
-        .header(SIDECAR_TOKEN_HEADER, token)
-        .json(&serde_json::json!({
-            "actor": "practitioner/h3",
-            "capability": ["solum:cdr:read"],
-            "subject": "patient/42",
-            "purpose": "care_provision",
-            "q": "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c"
-        }))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(res.status(), 400, "body={}", res.text().await.unwrap());
-}
-
-#[tokio::test]
 async fn fhir_store_jsonl_is_crypt4gh_not_plaintext() {
     let token = "fhir-enc-store";
     let (addr, dir) = spawn_ephemeral_sidecar(token).await;
@@ -1916,4 +1878,212 @@ async fn health_and_ready_are_outside_the_sidecar_token() {
     let audit_text = audit.display().to_string();
     assert!(!denied_body.contains(&audit_text));
     assert!(!denied_body.contains("chain_broken"));
+}
+
+/// JSON call with `dev-local` capabilities. Returns status and body.
+async fn call(
+    addr: SocketAddr,
+    token: &str,
+    method: reqwest::Method,
+    path: &str,
+    subject: &str,
+    mut body: Value,
+) -> (u16, Value) {
+    let capabilities = [
+        "solum:consent:grant",
+        "solum:consent:revoke",
+        "solum:crypto:encrypt",
+        "solum:crypto:decrypt",
+        "solum:cdr:read",
+        "solum:cdr:write",
+    ];
+    let mut request = client()
+        .request(method.clone(), format!("http://{addr}{path}"))
+        .header(SIDECAR_TOKEN_HEADER, token)
+        .header("X-Solum-Actor", "practitioner/7")
+        .header("X-Solum-Capability", capabilities.join(","))
+        .header("X-Solum-Subject", subject)
+        .header("X-Solum-Purpose", "care_provision");
+    if method != reqwest::Method::GET {
+        let fields = body.as_object_mut().unwrap();
+        for (name, value) in [
+            ("actor", Value::from("practitioner/7")),
+            ("subject", Value::from(subject)),
+            ("purpose", Value::from("care_provision")),
+            ("capability", capabilities.to_vec().into()),
+        ] {
+            fields.entry(name).or_insert(value);
+        }
+        request = request.json(&body);
+    }
+    let response = request.send().await.unwrap();
+    let status = response.status().as_u16();
+    (status, response.json().await.unwrap_or(Value::Null))
+}
+
+#[tokio::test]
+async fn consent_of_one_patient_does_not_decrypt_another() {
+    let token = "bound-field";
+    let (addr, dir) = spawn_ephemeral_sidecar(token).await;
+    let post = |path: &'static str, subject: &'static str, body: Value| {
+        call(addr, token, reqwest::Method::POST, path, subject, body)
+    };
+    for (subject, scope) in [
+        ("patient/A", "patient_summary"),
+        ("patient/B", "laboratory_results"),
+    ] {
+        let grant = serde_json::json!({"scope": [scope]});
+        assert_eq!(post("/v1/consent/grant", subject, grant).await.0, 201);
+    }
+    let (status, encrypted) = post(
+        "/v1/crypto/encrypt",
+        "patient/B",
+        serde_json::json!({
+            "category": "laboratory_results", "key_ref": "k", "plaintext_base64": "c2VjcmV0",
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "{encrypted}");
+    let field = encrypted["field"].clone();
+    let decrypt = |subject: &'static str, field: &Value| {
+        let body = serde_json::json!({"key_ref": "k", "field": field});
+        post("/v1/crypto/decrypt", subject, body)
+    };
+    assert_eq!(decrypt("patient/B", &field).await.0, 200);
+    let revoke = post("/v1/consent/revoke", "patient/B", serde_json::json!({})).await;
+    assert_eq!(revoke.0, 200);
+
+    let mut relabelled = field.clone();
+    relabelled["category"] = "patient_summary".into();
+    let mut old_format = relabelled.clone();
+    old_format["algorithm"] = "crypt4gh-v1".into();
+    for attempt in [&field, &relabelled, &old_format] {
+        let (status, body) = decrypt("patient/A", attempt).await;
+        assert_eq!(status, 403, "{body}");
+        assert!(body.get("plaintext_base64").is_none());
+        assert!(!body.to_string().contains("patient/B"), "{body}");
+    }
+    let audit = std::fs::read_to_string(dir.path().join("audit.jsonl")).unwrap();
+    let last = audit.lines().last().unwrap();
+    assert!(
+        last.contains("key.use") && last.contains("failure"),
+        "{last}"
+    );
+}
+
+#[tokio::test]
+async fn fhir_id_of_another_patient_cannot_be_overwritten() {
+    let token = "fhir-overwrite";
+    let (addr, _dir) = spawn_ephemeral_sidecar(token).await;
+    for subject in ["pat-a", "pat-b"] {
+        grant_care_provision_for(&addr.to_string(), token, subject, None).await;
+    }
+    let condition = |subject: &str| {
+        serde_json::json!({"resource": {
+            "resourceType": "Condition", "id": "c-1", "code": {"text": subject},
+            "subject": {"reference": format!("Patient/{subject}")},
+        }})
+    };
+    let post = reqwest::Method::POST;
+    let path = "/v1/fhir/Condition";
+    let written = call(addr, token, post.clone(), path, "pat-b", condition("pat-b")).await;
+    assert_eq!(written.0, 201);
+    for path in [path, "/v1/migrate/dual-write"] {
+        let refused = call(addr, token, post.clone(), path, "pat-a", condition("pat-a")).await;
+        assert_eq!(refused.0, 403, "{path} {}", refused.1);
+    }
+    let updated = call(addr, token, post, path, "pat-b", condition("pat-b")).await;
+    assert_eq!(updated.0, 201);
+    let get = reqwest::Method::GET;
+    let read = call(
+        addr,
+        token,
+        get,
+        "/v1/fhir/Condition/c-1",
+        "pat-b",
+        Value::Null,
+    )
+    .await;
+    assert_eq!(read.1["code"]["text"], "pat-b");
+}
+
+#[tokio::test]
+async fn ehr_and_aql_stay_with_their_patient() {
+    let mock = spawn_mock_ehrbase().await;
+    let token = "ehr-bound";
+    let (addr, dir) =
+        spawn_ephemeral_sidecar_with_ehrbase(token, format!("http://{mock}/ehrbase")).await;
+    for subject in ["pat-a", "pat-b"] {
+        grant_care_provision_for(&addr.to_string(), token, subject, None).await;
+    }
+    let post = |path: &'static str, subject: &'static str, body: Value| {
+        call(addr, token, reqwest::Method::POST, path, subject, body)
+    };
+    let (status, ehr) = post("/v1/cdr/ehr", "pat-b", serde_json::json!({})).await;
+    assert_eq!(status, 201, "{ehr}");
+    let ehr_b = ehr["ehr_id"].clone();
+    // Asking again returns the same EHR, and a Patient write keeps the link.
+    let again = post("/v1/cdr/ehr", "pat-b", serde_json::json!({})).await;
+    assert_eq!(again, (200, ehr));
+    let patient = serde_json::json!({"resource": {"resourceType": "Patient", "id": "pat-b"}});
+    assert_eq!(post("/v1/fhir/Patient", "pat-b", patient).await.0, 201);
+
+    let link = |ehr_id: &Value, capability: &str| {
+        serde_json::json!({
+            "solum_subject_id": "pat-a", "ehr_id": ehr_id,
+            "capability": ["solum:cdr:write", capability],
+        })
+    };
+    let path = "/v1/cdr/subject-link";
+    let without_right = post(path, "pat-a", link(&"ehr-new".into(), "none")).await;
+    assert_eq!(without_right.0, 403);
+    let taken = post(path, "pat-a", link(&ehr_b, "solum:cdr:link")).await;
+    assert_eq!(taken.0, 403, "{}", taken.1);
+
+    let all = "SELECT c FROM EHR e CONTAINS COMPOSITION c WHERE e/ehr_id/value != 'pat-a'";
+    let aql = || serde_json::json!({ "q": all });
+    assert_eq!(post("/v1/cdr/aql", "pat-a", aql()).await.0, 403);
+    let linked = post(path, "pat-a", link(&"ehr-new".into(), "solum:cdr:link")).await;
+    assert_eq!(linked.0, 200, "{}", linked.1);
+    let moved = post(path, "pat-a", link(&"ehr-other".into(), "solum:cdr:link")).await;
+    assert_eq!(moved.0, 409);
+
+    let (status, result) = post("/v1/cdr/aql", "pat-a", aql()).await;
+    assert_eq!(status, 200, "{result}");
+    assert_eq!(
+        result["q"],
+        "SELECT c FROM EHR e CONTAINS COMPOSITION c\n\
+         WHERE e/ehr_id/value = 'ehr-new' AND (e/ehr_id/value != 'pat-a')"
+    );
+    let escape =
+        serde_json::json!({"q": "SELECT c FROM EHR e CONTAINS COMPOSITION c WHERE 1=1) OR (1=1"});
+    assert_eq!(post("/v1/cdr/aql", "pat-a", escape).await.0, 400);
+    let audit = std::fs::read_to_string(dir.path().join("audit.jsonl")).unwrap();
+    assert!(audit.contains("cdr.aql.executed"));
+}
+
+#[tokio::test]
+async fn fhir_and_cdr_respect_the_consent_scope() {
+    let token = "scope-track-b";
+    let (addr, _dir) = spawn_ephemeral_sidecar(token).await;
+    let grant = serde_json::json!({"scope": ["laboratory_results"]});
+    let post = reqwest::Method::POST;
+    let granted = call(
+        addr,
+        token,
+        post.clone(),
+        "/v1/consent/grant",
+        "pat-a",
+        grant,
+    )
+    .await;
+    assert_eq!(granted.0, 201);
+    let patient = serde_json::json!({"resource": {"resourceType": "Patient", "id": "pat-a"}});
+    let write = call(addr, token, post, "/v1/fhir/Patient", "pat-a", patient).await;
+    assert_eq!(write.0, 403, "{}", write.1);
+    let get = reqwest::Method::GET;
+    for path in ["/v1/fhir/Patient/pat-a", "/v1/cdr/subject-link/pat-a"] {
+        let read = call(addr, token, get.clone(), path, "pat-a", Value::Null).await;
+        assert_eq!(read.0, 403, "{path} {}", read.1);
+    }
 }

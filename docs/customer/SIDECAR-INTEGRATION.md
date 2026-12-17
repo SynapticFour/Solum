@@ -226,6 +226,7 @@ curl -sS -X POST "$BASE/v1/crypto/encrypt" \
 # Response JSON includes "field" + CustomerHeld "warning".
 # Pass the returned "field" object back into decrypt (same key_ref + subject/purpose).
 # Encrypt/decrypt require an active consent grant covering the category.
+# The field opens only for the subject and category it was encrypted for (403 object_not_bound).
 ```
 
 ### Audit export / verify
@@ -244,19 +245,21 @@ curl -sS "$BASE/v1/audit/verify" \
 
 ### Track B CDR / FHIR / subject bridge (H3, opt-in)
 
-FHIR/subject-link/dead-letter JSONL is Crypt4GH-encrypted at rest. `link_cdr: true` is refused (no example compositions as patient data). AQL must quote the consented subject. Live files rotate at `SOLUM_JSONL_MAX_BYTES`; the audit hash chain refuses appends above `SOLUM_AUDIT_MAX_BYTES`.
+FHIR/subject-link/dead-letter JSONL is Crypt4GH-encrypted at rest. `link_cdr: true` is refused (no example compositions as patient data). Live files rotate at `SOLUM_JSONL_MAX_BYTES`; the audit hash chain refuses appends above `SOLUM_AUDIT_MAX_BYTES`.
 
 | Method | Path | Capability | Notes |
 |--------|------|------------|-------|
 | `POST` | `/v1/cdr/template` | `solum:cdr:write` | Upload pinned OPT |
-| `POST` | `/v1/cdr/ehr` | `solum:cdr:write` | Create EHR |
+| `POST` | `/v1/cdr/ehr` | `solum:cdr:write` | Create the subject's EHR (201). Returns the existing one if there is one (200). |
 | `POST` | `/v1/cdr/ehr/{ehr_id}/composition` | `solum:cdr:write` | Real composition JSON (`use_example=false` default). Example compositions are eval-only when `use_example=true`. |
 | `GET` | `/v1/cdr/ehr/{ehr_id}/composition/{uid}` | `solum:cdr:read` | |
-| `POST` | `/v1/cdr/aql` | `solum:cdr:read` | Allowlisted SELECT |
+| `POST` | `/v1/cdr/aql` | `solum:cdr:read` | `SELECT … FROM EHR e …`. Solum adds `e/ehr_id/value = '<linked EHR>'` in front of your conditions, so only the consented subject's rows come back. Needs a linked EHR. No comments, no backslashes, one `FROM`, one `EHR`. |
 | `POST` | `/v1/fhir/{type}` | `solum:cdr:write` | H3.1 allowlist |
 | `GET` | `/v1/fhir/{type}/{id}` | `solum:cdr:read` | |
-| `POST` | `/v1/cdr/subject-link` | `solum:cdr:write` | ADR 0003 |
+| `POST` | `/v1/cdr/subject-link` | `solum:cdr:write` | ADR 0003. Fields you leave out keep their value. A new `ehr_id` also needs `solum:cdr:link`. |
 | `GET` | `/v1/cdr/subject-link/{id}` | `solum:cdr:read` | |
+
+A non-empty consent `scope` limits these routes too: `fhir_resource` for FHIR, `clinical_cdr` for EHR, compositions and AQL, `subject_link` for subject links. An empty scope covers the whole purpose. A resource id that another subject's resource uses cannot be overwritten (403 `object_not_bound`).
 
 Partner contract: [PARTNER-EHR-API.md](PARTNER-EHR-API.md). Ops: [H3-EHRBASE-SPIKE.md](../H3-EHRBASE-SPIKE.md).
 
@@ -272,6 +275,7 @@ Partner contract: [PARTNER-EHR-API.md](PARTNER-EHR-API.md). Ops: [H3-EHRBASE-SPI
 | `solum:crypto:encrypt` | Field encrypt |
 | `solum:crypto:decrypt` | Field decrypt |
 | `solum:cdr:write` | Track B CDR / FHIR / subject-link write |
+| `solum:cdr:link` | Attach an existing EHR to a subject. Decides whose record a consent opens, so keep it away from clinical roles. |
 | `solum:cdr:read` | Track B CDR / FHIR / AQL / subject-link read |
 | `solum:audit:export` | Audit export GET |
 | `solum:audit:verify` | Audit chain verify GET |
