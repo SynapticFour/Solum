@@ -26,6 +26,9 @@
 
 #[cfg(feature = "aws-kms")]
 pub mod aws_kms;
+mod bound;
+
+pub use bound::{decrypt_bound_field, encrypt_bound_field, ENVELOPE_ALGORITHM_BOUND};
 
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
@@ -121,6 +124,12 @@ pub enum CryptoError {
     Decrypt(String),
     #[error("invalid Crypt4GH envelope")]
     InvalidEnvelope,
+    /// The ciphertext belongs to another subject or category. The message does
+    /// not say which.
+    #[error("encrypted field is not bound to this subject and category")]
+    FieldNotBound,
+    #[error("encrypted field carries no subject (written before Solum 0.1.5); encrypt it again")]
+    FieldUnbound,
     #[error("key provider refused operation: {0}")]
     Provider(String),
 }
@@ -362,18 +371,39 @@ pub fn encrypt_field(
     plaintext: &[u8],
     key_ref: &KeyRef,
 ) -> Result<EncryptedField, CryptoError> {
+    encrypt_raw(
+        gate,
+        provider,
+        category,
+        plaintext,
+        key_ref,
+        ENVELOPE_ALGORITHM,
+    )
+}
+
+fn encrypt_raw(
+    gate: &FieldCategoryGate<'_>,
+    provider: &impl Crypt4ghKeyProvider,
+    category: &str,
+    plaintext: &[u8],
+    key_ref: &KeyRef,
+    algorithm: &str,
+) -> Result<EncryptedField, CryptoError> {
     validate_field_category(gate, category)?;
     let pubkey = provider.recipient_pubkey(key_ref)?;
     let ciphertext = encrypt_crypt4gh(&pubkey, plaintext)?;
     Ok(EncryptedField {
         category: category.to_string(),
         key_ref: key_ref.clone(),
-        algorithm: ENVELOPE_ALGORITHM.to_string(),
+        algorithm: algorithm.to_string(),
         ciphertext,
     })
 }
 
 /// Decrypt a Crypt4GH field previously produced by [`encrypt_field`].
+///
+/// Says nothing about whose data the field holds. Anything a caller hands in
+/// goes through [`decrypt_bound_field`] instead.
 pub fn decrypt_field(
     provider: &impl Crypt4ghKeyProvider,
     field: &EncryptedField,
@@ -382,6 +412,14 @@ pub fn decrypt_field(
     if field.algorithm != ENVELOPE_ALGORITHM {
         return Err(CryptoError::InvalidEnvelope);
     }
+    decrypt_raw(provider, field, key_ref)
+}
+
+fn decrypt_raw(
+    provider: &impl Crypt4ghKeyProvider,
+    field: &EncryptedField,
+    key_ref: &KeyRef,
+) -> Result<Vec<u8>, CryptoError> {
     if key_ref != &field.key_ref {
         return Err(CryptoError::UnknownKeyRef(key_ref.id.clone()));
     }
@@ -389,7 +427,6 @@ pub fn decrypt_field(
     decrypt_crypt4gh(&keys, &field.ciphertext)
 }
 
-/// Encrypt plaintext for a single recipient public key (Ferrum-compatible).
 fn encrypt_crypt4gh(recipient_pubkey: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, CryptoError> {
     let mut keys = HashSet::new();
     keys.insert(recipient_keys_from_pubkey(recipient_pubkey)?);

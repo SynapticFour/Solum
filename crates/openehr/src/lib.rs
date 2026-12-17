@@ -9,6 +9,10 @@
 
 #![forbid(unsafe_code)]
 
+mod aql;
+
+pub use aql::{ehr_id_is_safe, scope_aql_to_ehr};
+
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -68,6 +72,8 @@ pub enum OpenEhrError {
     TrackBDisabled,
     #[error("AQL query rejected by Solum allowlist")]
     AqlRejected,
+    #[error("AQL cannot be limited to the consented subject: {0}")]
+    AqlNotScopable(&'static str),
     #[error("EHRbase HTTP error: {0}")]
     Http(String),
     #[error("EHRbase returned status {status}: {body}")]
@@ -432,16 +438,6 @@ pub fn aql_allowed(aql: &str) -> bool {
     true
 }
 
-/// Fail-closed subject binding: the consented subject id must appear as a
-/// quoted string in the AQL. Prevents "consent for A, SELECT all EHRs".
-pub fn aql_binds_subject(aql: &str, subject_id: &str) -> bool {
-    if subject_id.is_empty() || subject_id.len() > 256 {
-        return false;
-    }
-    let escaped = subject_id.replace('\'', "''");
-    aql.contains(&format!("'{escaped}'")) || aql.contains(&format!("\"{subject_id}\""))
-}
-
 fn strip_quoted(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut chars = s.chars();
@@ -550,14 +546,6 @@ mod tests {
             aql_allowed("SELECT c FROM EHR e CONTAINS COMPOSITION c WHERE c/name/value = 'Grant'"),
             "GRANT as a substring of a string/word must not false-reject"
         );
-        assert!(aql_binds_subject(
-            "SELECT c FROM EHR e CONTAINS COMPOSITION c WHERE c/name/value = 'patient/42'",
-            "patient/42"
-        ));
-        assert!(!aql_binds_subject(
-            "SELECT c FROM EHR e CONTAINS COMPOSITION c",
-            "patient/42"
-        ));
     }
 
     #[test]

@@ -14,7 +14,15 @@ Crypt4GH is a **universal envelope encryption scheme** (X25519 header packets + 
 |-------|--------|
 | Crypt4GH format + SynapticFour `crypt4gh` fork (RustCrypto, no `rust-crypto`, no libsodium) | [SynapticFour/crypt4gh-rs](https://github.com/SynapticFour/crypt4gh-rs), pinned by revision in the workspace `[patch.crates-io]` (the same revision as Ferrum). Fork of EGA-archive/crypt4gh-rust, Apache-2.0. Author statements and changes: see its [NOTICE](https://github.com/SynapticFour/crypt4gh-rs/blob/main/NOTICE). |
 | Genomic DRS encrypt / re-wrap / proxy | [Ferrum `ferrum-crypt4gh`](https://github.com/SynapticFour/Ferrum/blob/main/docs/CRYPT4GH.md) |
-| Clinical category encrypt + custody policy | `solum-crypto` (`crypt4gh-v1` on [`EncryptedField`](../crates/crypto/src/lib.rs)) |
+| Clinical category encrypt + custody policy | `solum-crypto` (`crypt4gh-v1+bound-v1` on [`EncryptedField`](../crates/crypto/src/lib.rs)) |
+
+## A field belongs to one subject
+
+Consent is checked for a subject and a category that the caller names. Solum therefore writes both into the encrypted payload (`algorithm: "crypt4gh-v1+bound-v1"`) and compares them after decryption. A field encrypted for patient B does not open with patient A's consent, and changing its `category` label does not help.
+
+The plaintext inside Crypt4GH is `SOLUMBF1`, a 4-byte big-endian length, the JSON object `{"subject_id", "category"}`, then the data. Any Crypt4GH tool with the key can read it.
+
+Fields from Solum 0.1.4 and older (`crypt4gh-v1`) name no subject. `Deployment::decrypt_field_as`, the CLI and the sidecar refuse them; encrypt the data again. The sidecar's own FHIR and subject-link files keep the old format, because no caller hands them in.
 
 ## Customer-held keys (default / target)
 

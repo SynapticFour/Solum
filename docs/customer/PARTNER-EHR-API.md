@@ -6,7 +6,7 @@ Solum provides **APIs**, not a hospital EHR UI. Partners (or site IT) build clin
 
 - **Pilot profiles (`eu-ehds`, `kenya-dpa`):** org-IAM Bearer JWT is required (`iss` + `aud`). Body `capability[]` is ignored. Privileged GETs need the matching CAP from JWT groups (or `realm_access.roles` on the Keycloak hospital pack).
 - **`dev-local` only:** JSON `capability[]` / `X-Solum-Capability` may mint scopes.
-- Track B reads are bound to the consented subject (FHIR resource, EHR id, or quoted AQL subject). Cross-subject GET → 403.
+- Track B reads are bound to the consented subject (FHIR resource or linked EHR; AQL is limited to that EHR by Solum). Cross-subject GET → 403. The consent scope applies: `fhir_resource`, `clinical_cdr`, `subject_link`, or empty for all.
 - There is **no** `solum:*` wildcard. List exact CAP strings below.
 
 ## Capability strings
@@ -16,6 +16,7 @@ Solum provides **APIs**, not a hospital EHR UI. Partners (or site IT) build clin
 | `solum:consent:grant` / `revoke` / `read` | Track A consent |
 | `solum:crypto:encrypt` / `decrypt` | Track A field crypto |
 | `solum:cdr:write` | CDR, FHIR create, subject-link upsert, template upload |
+| `solum:cdr:link` | Attach an existing EHR id to a subject |
 | `solum:cdr:read` | Composition/FHIR/AQL/subject-link read |
 | `solum:audit:export` / `verify` | Audit GET |
 

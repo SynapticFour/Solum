@@ -4,10 +4,11 @@
 //! These helpers cap unbounded growth: rotate the live file when an append
 //! would exceed [`jsonl_max_bytes`] (default 256 MiB, override
 //! `SOLUM_JSONL_MAX_BYTES`). Rotated files keep the original name plus a
-//! unix-seconds suffix. Operators must archive or delete rotated segments.
+//! unix-seconds suffix. Stores replay them on start ([`jsonl_segments`]), so a
+//! segment that is moved away takes its records with it.
 
 use std::fs::{self, File};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Default cap for a single live JSONL segment (256 MiB).
@@ -47,7 +48,11 @@ pub fn rotate_jsonl_if_needed_with_max(
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let rotated = path.with_file_name(format!("{name}.{ts}"));
+    // Never rename onto an existing segment: two rotations can share a second.
+    let rotated = (ts..)
+        .map(|suffix| path.with_file_name(format!("{name}.{suffix}")))
+        .find(|candidate| !candidate.exists())
+        .ok_or_else(|| format!("JSONL rotate: no free name for {}", path.display()))?;
     fs::rename(path, &rotated).map_err(|e| {
         format!(
             "JSONL rotate {} → {}: {e}",
@@ -57,6 +62,35 @@ pub fn rotate_jsonl_if_needed_with_max(
     })?;
     File::create(path).map_err(|e| format!("JSONL recreate {}: {e}", path.display()))?;
     Ok(())
+}
+
+/// Rotated segments of `path`, oldest first, then `path` itself if it exists.
+/// Replaying them in this order rebuilds the full state after a rotation.
+pub fn jsonl_segments(path: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut rotated: Vec<(u64, PathBuf)> = Vec::new();
+    let parent = match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    if let Some(name) = path.file_name().and_then(|name| name.to_str()) {
+        for entry in fs::read_dir(parent)? {
+            let entry = entry?.path();
+            let suffix = entry
+                .file_name()
+                .and_then(|file| file.to_str())
+                .and_then(|file| file.strip_prefix(name)?.strip_prefix('.'))
+                .and_then(|suffix| suffix.parse().ok());
+            if let Some(suffix) = suffix {
+                rotated.push((suffix, entry));
+            }
+        }
+    }
+    rotated.sort();
+    let mut segments: Vec<PathBuf> = rotated.into_iter().map(|(_, path)| path).collect();
+    if path.exists() {
+        segments.push(path.to_path_buf());
+    }
+    Ok(segments)
 }
 
 /// [`rotate_jsonl_if_needed_with_max`] using [`jsonl_max_bytes`].
@@ -90,6 +124,23 @@ mod tests {
             1,
             "expected one rotated segment: {siblings:?}"
         );
+    }
+
+    #[test]
+    fn segments_come_back_oldest_first_and_none_is_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("store.jsonl");
+        for n in 0..4 {
+            rotate_jsonl_if_needed_with_max(&path, 2, 2).unwrap();
+            fs::write(&path, format!("{n}\n")).unwrap();
+        }
+        fs::write(dir.path().join("store.jsonl.bak"), "x").unwrap();
+        let all: String = jsonl_segments(&path)
+            .unwrap()
+            .iter()
+            .map(|segment| fs::read_to_string(segment).unwrap())
+            .collect();
+        assert_eq!(all, "0\n1\n2\n3\n");
     }
 
     #[test]

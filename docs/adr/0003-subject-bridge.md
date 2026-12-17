@@ -22,10 +22,12 @@ Canonical join key: **`solum_subject_id`** (opaque pseudonym string).
 
 Solum exposes:
 
-- `POST /v1/cdr/subject-link` — upsert (capability `solum:cdr:write`)
+- `POST /v1/cdr/subject-link` — upsert (capability `solum:cdr:write`; a new `ehr_id` also needs `solum:cdr:link`)
 - `GET /v1/cdr/subject-link/{solum_subject_id}` — read (`solum:cdr:read`)
 
 Storage: JSONL beside consent store (`--subject-link-store` / default `subject_links.jsonl`).
+
+**Amendment, 2026-12-17.** `ehr_id` decides whose openEHR record a consent opens, so the link is not freely writable: a subject keeps its EHR, an EHR keeps its first subject, and an upsert without a field leaves the field alone (it used to clear it, also on every `Patient` write). Attaching an EHR that Solum did not create needs `solum:cdr:link`. Solum does not check with EHRbase whose EHR it is; whoever holds that capability answers for it.
 
 ## Consequences
 

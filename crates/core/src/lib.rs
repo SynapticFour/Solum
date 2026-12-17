@@ -11,7 +11,7 @@
 mod jsonl;
 mod migrate;
 pub use jsonl::{
-    jsonl_max_bytes, rotate_jsonl_if_needed, rotate_jsonl_if_needed_with_max,
+    jsonl_max_bytes, jsonl_segments, rotate_jsonl_if_needed, rotate_jsonl_if_needed_with_max,
     DEFAULT_JSONL_MAX_BYTES,
 };
 pub use migrate::{
@@ -40,6 +40,13 @@ pub use solum_openehr as openehr;
 pub use solum_profiles as profiles;
 
 pub use solum_identity::{ActorFromClaimsError, ActorSource, AuthorizationError, SolumActor};
+
+/// Consent-scope category of openEHR records (EHR, compositions, AQL).
+pub const CONSENT_CATEGORY_CDR: &str = "clinical_cdr";
+/// Consent-scope category of FHIR resources.
+pub const CONSENT_CATEGORY_FHIR: &str = "fhir_resource";
+/// Consent-scope category of subject links.
+pub const CONSENT_CATEGORY_SUBJECT_LINK: &str = "subject_link";
 
 #[derive(Debug, Error)]
 pub enum SolumError {
@@ -379,31 +386,11 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
         Ok(())
     }
 
-    /// Purpose-level consent (Track B CDR / FHIR). Empty grant scope is enough.
-    pub fn require_consent_as(
-        &mut self,
-        actor: &SolumActor,
-        subject_id: &str,
-        purpose: &str,
-        attempted_operation: &str,
-    ) -> Result<(), SolumError> {
-        if self.consent.is_granted(subject_id, purpose) {
-            return Ok(());
-        }
-        self.deny_consent(
-            actor,
-            subject_id,
-            purpose,
-            "*",
-            attempted_operation,
-            "active_consent_required",
-        )
-    }
-
-    /// Fail-closed consent gate for crypto `*_as` methods: require an active
-    /// grant for `(subject_id, purpose)` that covers `category` (empty grant
-    /// scope = purpose-level; otherwise `category` must appear in scope).
-    fn require_consent_for_category(
+    /// Fail-closed consent gate: require an active grant for
+    /// `(subject_id, purpose)` that covers `category`. An empty grant scope
+    /// covers the whole purpose; otherwise `category` must appear in it. Track B
+    /// uses the `CONSENT_CATEGORY_*` constants.
+    pub fn require_consent_for_category(
         &mut self,
         actor: &SolumActor,
         subject_id: &str,
@@ -598,7 +585,13 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
         let gate = FieldCategoryGate::new(&self.profile.encryption.required_field_categories);
         solum_crypto::validate_field_category(&gate, category)?;
         let details = self.crypto_details(category, key_ref, subject_id, purpose);
-        match solum_crypto::encrypt_field(&gate, &self.keys, category, plaintext, key_ref) {
+        let encrypted = match subject_id {
+            Some(subject) => solum_crypto::encrypt_bound_field(
+                &gate, &self.keys, subject, category, plaintext, key_ref,
+            ),
+            None => solum_crypto::encrypt_field(&gate, &self.keys, category, plaintext, key_ref),
+        };
+        match encrypted {
             Ok(field) => {
                 self.append_crypto_events(
                     actor,
@@ -685,7 +678,11 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
         purpose: Option<&str>,
     ) -> Result<Vec<u8>, SolumError> {
         let details = self.crypto_details(&field.category, key_ref, subject_id, purpose);
-        match solum_crypto::decrypt_field(&self.keys, field, key_ref) {
+        let decrypted = match subject_id {
+            Some(subject) => solum_crypto::decrypt_bound_field(&self.keys, field, key_ref, subject),
+            None => solum_crypto::decrypt_field(&self.keys, field, key_ref),
+        };
+        match decrypted {
             Ok(plaintext) => {
                 self.append_crypto_events(
                     actor,
@@ -774,7 +771,8 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
     /// [`decrypt_field`] with a structured [`SolumActor`]. Requires
     /// [`solum_identity::CAP_CRYPTO_DECRYPT`] in `actor.scopes` **and** an
     /// active consent grant for `(subject_id, purpose)` covering the field's
-    /// category.
+    /// category. The field must have been encrypted for that subject and
+    /// category ([`solum_crypto::decrypt_bound_field`]).
     pub fn decrypt_field_as(
         &mut self,
         field: &EncryptedField,
@@ -843,6 +841,13 @@ impl<P: Crypt4ghKeyProvider> Deployment<P> {
     /// Fail-closed gate for Track B CDR reads (`solum:cdr:read`).
     pub fn authorize_cdr_read_as(&mut self, actor: &SolumActor) -> Result<(), SolumError> {
         self.authorize_or_deny(actor, solum_identity::CAP_CDR_READ, "cdr_read")
+    }
+
+    /// Fail-closed gate for attaching an existing EHR to a subject
+    /// (`solum:cdr:link`). Whoever may do that decides whose record a consent
+    /// opens, so `solum:cdr:write` is not enough.
+    pub fn authorize_cdr_link_as(&mut self, actor: &SolumActor) -> Result<(), SolumError> {
+        self.authorize_or_deny(actor, solum_identity::CAP_CDR_LINK, "cdr_link")
     }
 
     /// Audit a successful CDR façade write after EHRbase accepts the operation.
