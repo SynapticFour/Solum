@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Pin: Ferrum v0.5.1** (`d82e0da6`) for `ferrum-core` and `ferrum-storage`, `VERSIONS.lock`, `config/ci/ferrum-revision.txt` and `FERRUM_GIT_REV`. No Solum code change.
+
 ## [0.1.5] - 2026-12-17
 
 Tag `v0.1.5`, a security release with breaking changes. Upgrade from every earlier tag; the entries marked "breaking" say what to change.
