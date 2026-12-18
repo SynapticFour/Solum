@@ -34,6 +34,6 @@ solum-crypto.workspace = true
 solum-profiles.workspace = true
 solum-core = { workspace = true, optional = true }
 # Same pin as crates/crypto ferrum-core / solum-core ferrum-storage-backend.
-ferrum-storage = { git = "https://github.com/SynapticFour/Ferrum.git", rev = "beae0fc39f2a44e3e3b01213256d5d1a3f6c1b47", optional = true }
+ferrum-storage = { git = "https://github.com/SynapticFour/Ferrum.git", rev = "d63bd333e23284bb06dcd7a6c72265f5b160a0ff", optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"], optional = true }
 tempfile = { workspace = true, optional = true }
