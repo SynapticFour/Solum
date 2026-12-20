@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Pin Ferrum v0.5.6 (`6d32cd11`).
+
 - **Ferrum v0.5.4.** `ferrum-core` and `ferrum-storage` pin tag v0.5.4 (`7b3ff918`); `VERSIONS.lock` and `config/ci/ferrum-revision.txt` follow. The Ferrum types Solum uses (`AuthClaims`, `PassportClaims`, `FerrumError`, `LocalStorage`) are unchanged.
 
 - **Pin: Ferrum v0.5.1** (`d82e0da6`) for `ferrum-core` and `ferrum-storage`, `VERSIONS.lock`, `config/ci/ferrum-revision.txt` and `FERRUM_GIT_REV`. No Solum code change.

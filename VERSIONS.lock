@@ -3,8 +3,8 @@
 # WHO UPDATES: when cutting a Solum tag, or when Ferrum / ga4gh-infra / BRA tags move.
 # WHO READS: operators, Solum-Demo PINNED_VERSIONS, Showcase Solum-tag.
 
-FERRUM_REF=v0.5.5
-FERRUM_SHA=5f510ae62db960b75b927e3f1629789226217996
+FERRUM_REF=v0.5.6
+FERRUM_SHA=6d32cd11a59539810f995ae8ba68d4cf27eba683
 GA4GH_INFRA_REF=ga4gh-infra-v0.2.17
 GA4GH_INFRA_SHA=d7aebc948a58e5945274755033d7649b90803188
 BRA_REF=v0.2.20
