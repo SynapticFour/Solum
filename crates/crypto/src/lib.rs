@@ -45,7 +45,7 @@ use zeroize::ZeroizeOnDrop;
 pub use crypt4gh::Keys as Crypt4ghKeys;
 
 /// Git revision pinned in `Cargo.toml` (mirror `config/ci/ferrum-revision.txt`).
-pub const FERRUM_GIT_REV: &str = "9fde0000be6fc70b02e379f5ce3ef1d49ebf1d6a";
+pub const FERRUM_GIT_REV: &str = "f3ea9380f3d1d15f833e84025fa37d753ff0406b";
 
 /// Upstream repository URL.
 pub const FERRUM_GIT_URL: &str = "https://github.com/SynapticFour/Ferrum.git";
