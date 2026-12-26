@@ -739,10 +739,42 @@ pub fn app_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/health", get(liveness))
         .route("/ready", get(readiness))
+        .route("/openapi.json", get(openapi_document))
+        .route("/docs", get(swagger_ui))
         .merge(authed)
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
+
+/// This sidecar's OpenAPI document, served the way the rest of the suite serves theirs.
+///
+/// No token: an integrator needs to read the API before they have credentials for it,
+/// and the document says only what the endpoints are, which the source already says.
+async fn openapi_document() -> impl axum::response::IntoResponse {
+    (
+        [(
+            axum::http::header::CONTENT_TYPE,
+            axum::http::HeaderValue::from_static("application/json"),
+        )],
+        include_str!("../openapi.json"),
+    )
+}
+
+/// Swagger UI for the document above.
+async fn swagger_ui() -> impl axum::response::IntoResponse {
+    (
+        [(
+            axum::http::header::CONTENT_TYPE,
+            axum::http::HeaderValue::from_static("text/html; charset=utf-8"),
+        )],
+        SWAGGER_HTML,
+    )
+}
+
+/// The same self-contained docs page the GA4GH services serve, so an integrator meets
+/// one page across the suite. No CDN: this sidecar runs inside hospital networks, where
+/// a page that needs the open internet to render is a page that does not render.
+const SWAGGER_HTML: &str = include_str!("swagger.html");
 
 async fn liveness(State(_state): State<Arc<AppState>>) -> Json<serde_json::Value> {
     Json(serde_json::json!({ "status": "ok" }))

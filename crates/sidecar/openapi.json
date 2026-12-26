@@ -1,0 +1,742 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Solum sidecar",
+    "version": "0.1.0",
+    "description": "Consent, field encryption, audit, openEHR and FHIR access for a clinical record, behind one local sidecar. Every /v1 route requires the sidecar token header; /health and /ready do not.\n\nThis document is checked against the router on every build: a route the router serves and this file does not describe, or a method it answers and this file does not list, fails the test suite. See crates/sidecar/tests/openapi.rs."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "sidecarToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-solum-sidecar-token"
+      }
+    },
+    "schemas": {
+      "ConsentGrantRequest": {
+        "type": "object",
+        "required": [
+          "subject",
+          "purpose",
+          "actor",
+          "scope",
+          "capability"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "Pseudonymous subject id."
+          },
+          "purpose": {
+            "type": "string",
+            "description": "Purpose of use the consent covers."
+          },
+          "actor": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "capability": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ConsentRevokeRequest": {
+        "type": "object",
+        "required": [
+          "subject",
+          "purpose",
+          "actor",
+          "capability"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "capability": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "EncryptRequest": {
+        "type": "object",
+        "required": [
+          "category",
+          "subject",
+          "purpose",
+          "key_ref",
+          "actor",
+          "capability"
+        ],
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "Field category; decides the key and the policy."
+          },
+          "subject": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "key_ref": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "capability": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "DecryptRequest": {
+        "type": "object",
+        "description": "The encrypted field as returned by /v1/crypto/encrypt, with the actor asking for it.",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "capability": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ActorBody": {
+        "type": "object",
+        "description": "Who is acting and under which capabilities. Carried by the openEHR routes.",
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "capability": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "description": "Error body.",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "responses": {
+      "Denied": {
+        "description": "The actor lacks consent or capability for this subject and purpose.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Unauthenticated": {
+        "description": "The sidecar token header is missing or wrong.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "sidecarToken": []
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Liveness",
+        "description": "Answers as soon as the process is up. No token needed.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The process is running."
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "summary": "Readiness",
+        "description": "Answers only once the sidecar's dependencies are reachable. No token needed.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Ready to serve."
+          },
+          "503": {
+            "description": "Not ready."
+          }
+        }
+      }
+    },
+    "/v1/consent/grant": {
+      "post": {
+        "summary": "Record a consent grant",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentGrantRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The grant as recorded."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Denied"
+          }
+        }
+      }
+    },
+    "/v1/consent/revoke": {
+      "post": {
+        "summary": "Revoke a consent grant",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentRevokeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The revocation as recorded."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Denied"
+          }
+        }
+      }
+    },
+    "/v1/consent/status": {
+      "get": {
+        "summary": "Current consent for a subject and purpose",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "purpose",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The consent status."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          }
+        }
+      }
+    },
+    "/v1/crypto/encrypt": {
+      "post": {
+        "summary": "Encrypt one field",
+        "description": "The category decides which key is used and which consent is required.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EncryptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The encrypted field."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Denied"
+          }
+        }
+      }
+    },
+    "/v1/crypto/decrypt": {
+      "post": {
+        "summary": "Decrypt one field",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecryptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The plaintext field."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Denied"
+          }
+        }
+      }
+    },
+    "/v1/audit/export": {
+      "get": {
+        "summary": "Export the audit chain",
+        "responses": {
+          "200": {
+            "description": "The audit entries."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          }
+        }
+      }
+    },
+    "/v1/audit/verify": {
+      "get": {
+        "summary": "Verify the audit chain",
+        "description": "Recomputes the chain and reports whether it is intact.",
+        "responses": {
+          "200": {
+            "description": "The verification result."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          }
+        }
+      }
+    },
+    "/v1/cdr/template": {
+      "post": {
+        "summary": "Upload an openEHR operational template",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActorBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The template as stored."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Denied"
+          }
+        }
+      }
+    },
+    "/v1/cdr/ehr": {
+      "post": {
+        "summary": "Create an openEHR EHR",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActorBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The new EHR."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Denied"
+          }
+        }
+      }
+    },
+    "/v1/cdr/ehr/{ehr_id}/composition": {
+      "post": {
+        "summary": "Commit a composition to an EHR",
+        "parameters": [
+          {
+            "name": "ehr_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActorBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The committed composition."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Denied"
+          }
+        }
+      }
+    },
+    "/v1/cdr/ehr/{ehr_id}/composition/{composition_uid}": {
+      "get": {
+        "summary": "Read a composition",
+        "parameters": [
+          {
+            "name": "ehr_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "composition_uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The composition."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Denied"
+          },
+          "404": {
+            "description": "No such composition."
+          }
+        }
+      }
+    },
+    "/v1/cdr/aql": {
+      "post": {
+        "summary": "Run an AQL query",
+        "description": "openEHR Archetype Query Language, evaluated against the clinical record the sidecar fronts.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result set."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Denied"
+          }
+        }
+      }
+    },
+    "/v1/transfer/check": {
+      "post": {
+        "summary": "Check whether a transfer is allowed",
+        "description": "Answers before data moves, for the actor, subject and purpose given.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The decision."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Denied"
+          }
+        }
+      }
+    },
+    "/v1/cdr/subject-link": {
+      "post": {
+        "summary": "Create or update a subject link",
+        "description": "Ties a Solum subject id to the record system's own identifier.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The link as stored."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Denied"
+          }
+        }
+      }
+    },
+    "/v1/cdr/subject-link/{solum_subject_id}": {
+      "get": {
+        "summary": "Read a subject link",
+        "parameters": [
+          {
+            "name": "solum_subject_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The link."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "description": "No link for that subject."
+          }
+        }
+      }
+    },
+    "/v1/fhir/{resource_type}": {
+      "post": {
+        "summary": "Create a FHIR resource",
+        "parameters": [
+          {
+            "name": "resource_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "FHIR resource type, for example Observation."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The created resource."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Denied"
+          }
+        }
+      }
+    },
+    "/v1/fhir/{resource_type}/{id}": {
+      "get": {
+        "summary": "Read a FHIR resource",
+        "parameters": [
+          {
+            "name": "resource_type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The resource."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Denied"
+          },
+          "404": {
+            "description": "No such resource."
+          }
+        }
+      }
+    },
+    "/v1/migrate/dual-write": {
+      "post": {
+        "summary": "Write to both the old and the new record system",
+        "description": "For a migration in progress: one call, both stores, one audit entry.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result of both writes."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Denied"
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "summary": "This document",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "This document"
+          }
+        }
+      }
+    },
+    "/docs": {
+      "get": {
+        "summary": "Swagger UI for this document",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Swagger UI for this document"
+          }
+        }
+      }
+    }
+  }
+}
