@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-26
+
 - Pin Ferrum v0.5.7 (`9fde0000`).
 
 - Pin Ferrum v0.5.6 (`6d32cd11`).
