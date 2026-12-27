@@ -29,9 +29,17 @@ while IFS= read -r line; do
   seen=$((seen + 1))
   real=$(gh api "repos/SynapticFour/$repo/git/refs/tags/$ref" --jq .object.sha 2>/dev/null || true)
   if [ -z "$real" ]; then echo "$name: tag $ref does not exist in $repo"; bad=1; continue; fi
-  # an annotated tag points at a tag object; follow it to the commit it names
+  # An annotated tag points at a tag object; follow it to the commit it names. A
+  # lightweight tag points straight at the commit, and asking for a tag object then
+  # answers 404 -- whose body gh prints to stdout, so taking any non-empty answer as a
+  # sha compared a 40-hex pin against a line of JSON and reported drift that was not
+  # there. BRA v0.2.21 is lightweight, which is how this surfaced. Accept a sha only
+  # when it looks like one.
   deref=$(gh api "repos/SynapticFour/$repo/git/tags/$real" --jq .object.sha 2>/dev/null || true)
-  [ -n "$deref" ] && real=$deref
+  case "$deref" in
+    [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*)
+      [ "${#deref}" -eq 40 ] && real=$deref ;;
+  esac
   if [ "$real" != "$sha" ]; then
     echo "$name: $ref is $real in $repo, but VERSIONS.lock pins $sha"; bad=1
   fi
