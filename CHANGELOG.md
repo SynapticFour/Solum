@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.7] - 2026-12-27
+
+### Changed
+- **Ferrum pinned at v0.5.16.** That release brings the byte-access policy to both doors
+  -- htsget asked a different question from DRS about the same object bytes, in three
+  ways -- plus the sync queue refusing strangers. Solum consumes `ferrum-core` and
+  `ferrum-storage` by git rev, so the bump is the pin. Ten places held the old commit
+  across six files and one Rust constant; the repo's own
+  `ferrum_revision_matches_the_pin` test caught the one that was missed.
+- **One version for the workspace.** `[workspace.package].version` sat at 0.1.5 while
+  v0.1.6 was released. Nothing here answers with `CARGO_PKG_VERSION`, so no user was
+  told a wrong number -- unlike Ferrum, where every GA4GH service-info did. Bumped, and
+  `scripts/check-version-pins.sh` now refuses a tag that disagrees with it.
+
 ## [Unreleased]
 
 ## [0.1.6] - 2026-12-26

@@ -18,7 +18,10 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.5"
+# One version for the product. It sat at 0.1.5 while v0.1.6 was released;
+# nothing here exposes CARGO_PKG_VERSION, so no user was told the wrong number,
+# but scripts/check-version-pins.sh now also refuses a tag that disagrees with it.
+version = "0.1.7"
 edition = "2021"
 license = "BUSL-1.1"
 repository = "https://github.com/SynapticFour/Solum"

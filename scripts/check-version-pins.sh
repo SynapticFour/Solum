@@ -36,5 +36,23 @@ while IFS= read -r line; do
     echo "$name: $ref is $real in $repo, but VERSIONS.lock pins $sha"; bad=1
   fi
 done < VERSIONS.lock
+# And this repo's own version, when a tag is being cut.
+#
+# [workspace.package].version sat at 0.1.5 while v0.1.6 was released. Nothing here
+# answers with CARGO_PKG_VERSION so no user was told a wrong number -- but Ferrum's
+# every GA4GH service-info did exactly that for four releases, because the same line
+# was left behind there. One line bumped by hand is one line that gets forgotten.
+if [ -n "${1:-}" ]; then
+  want="${1#v}"
+  got=$(sed -n '/^\[workspace.package\]/,/^\[/p' Cargo.toml \
+        | sed -n 's/^version = "\(.*\)"$/\1/p' | head -1)
+  if [ "$got" != "$want" ]; then
+    echo "tag $1 wants version $want, [workspace.package] says $got"
+    bad=1
+  else
+    echo "workspace version $got matches tag $1"
+  fi
+fi
+
 [ "$bad" -eq 0 ] || exit 1
 echo "all $seen version pins name the commit their tag points at"
