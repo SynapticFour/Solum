@@ -31,7 +31,24 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 jobs:
+  version:
+    # v0.1.8 was first cut on code that said 0.1.7. The script existed; nothing ran it.
+    name: The code carries the version of the tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      # Without a tag (a dry run from a branch) only the pins are checked.
+      - run: bash scripts/check-version-pins.sh "${TAG}"
+
   build-binaries:
+    needs: version
     strategy:
       fail-fast: false
       matrix:
