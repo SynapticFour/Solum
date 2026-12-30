@@ -45,7 +45,7 @@ use zeroize::ZeroizeOnDrop;
 pub use crypt4gh::Keys as Crypt4ghKeys;
 
 /// Git revision pinned in `Cargo.toml` (mirror `config/ci/ferrum-revision.txt`).
-pub const FERRUM_GIT_REV: &str = "88019abe3268cd71f62c966c38119d22926fd583";
+pub const FERRUM_GIT_REV: &str = "65c57c8851758feca0b321e0dc5aef11af132cf8";
 
 /// Upstream repository URL.
 pub const FERRUM_GIT_URL: &str = "https://github.com/SynapticFour/Ferrum.git";
@@ -590,6 +590,29 @@ mod tests {
     #[test]
     fn ferrum_revision_matches_the_pin() {
         let manifest = include_str!("../Cargo.toml");
-        assert!(manifest.contains(&format!("rev = \"{FERRUM_GIT_REV}\"")));
+        assert!(
+            manifest.contains(&format!("rev = \"{FERRUM_GIT_REV}\"")),
+            "crates/crypto/Cargo.toml does not pin {FERRUM_GIT_REV}"
+        );
+    }
+
+    /// The constant's own documentation says it mirrors
+    /// `config/ci/ferrum-revision.txt`, and that file is what the suite manifest and
+    /// Ferrum's compatibility table read. Nothing compared the two until a repin on
+    /// 2026-12-30 moved Cargo.toml and that file but not the constant: the test above
+    /// caught the half of it that it covers, and would have passed had the constant
+    /// been the one left behind together with Cargo.toml.
+    #[test]
+    fn ferrum_revision_matches_the_file_the_suite_reads() {
+        let pin_file = include_str!("../../../config/ci/ferrum-revision.txt");
+        let pinned = pin_file
+            .lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty() && !l.starts_with('#'))
+            .expect("config/ci/ferrum-revision.txt holds no revision");
+        assert_eq!(
+            pinned, FERRUM_GIT_REV,
+            "config/ci/ferrum-revision.txt says {pinned}, FERRUM_GIT_REV says {FERRUM_GIT_REV}"
+        );
     }
 }
