@@ -1584,8 +1584,8 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "ferrum-core"
-version = "0.5.20"
-source = "git+https://github.com/SynapticFour/Ferrum.git?rev=65c57c8851758feca0b321e0dc5aef11af132cf8#65c57c8851758feca0b321e0dc5aef11af132cf8"
+version = "0.5.21"
+source = "git+https://github.com/SynapticFour/Ferrum.git?rev=44b3af77f737e2621d467e031fd60e885112c25a#44b3af77f737e2621d467e031fd60e885112c25a"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1617,8 +1617,8 @@ dependencies = [
 
 [[package]]
 name = "ferrum-storage"
-version = "0.5.20"
-source = "git+https://github.com/SynapticFour/Ferrum.git?rev=65c57c8851758feca0b321e0dc5aef11af132cf8#65c57c8851758feca0b321e0dc5aef11af132cf8"
+version = "0.5.21"
+source = "git+https://github.com/SynapticFour/Ferrum.git?rev=44b3af77f737e2621d467e031fd60e885112c25a#44b3af77f737e2621d467e031fd60e885112c25a"
 dependencies = [
  "anyhow",
  "async-trait",
