@@ -46,10 +46,15 @@ while IFS= read -r line; do
 done < VERSIONS.lock
 # And this repo's own version, when a tag is being cut.
 #
-# [workspace.package].version sat at 0.1.5 while v0.1.6 was released. Nothing here
-# answers with CARGO_PKG_VERSION so no user was told a wrong number -- but Ferrum's
-# every GA4GH service-info did exactly that for four releases, because the same line
-# was left behind there. One line bumped by hand is one line that gets forgotten.
+# [workspace.package].version sat at 0.1.5 while v0.1.6 was released, and at 0.1.7 while
+# v0.1.8 was cut on 2026-12-30. The note that used to stand here said nothing in this
+# repository answers with CARGO_PKG_VERSION, so no user was told a wrong number. That
+# stopped being true: crates/core/src/main.rs and crates/sidecar/src/main.rs both carry
+# `version` in their clap command, which clap fills from CARGO_PKG_VERSION, so
+# `solum --version` and the sidecar would have printed 0.1.7 under a v0.1.8 release.
+# Ferrum's every GA4GH service-info did the same for four releases, and ga4gh-infra's
+# for two. One line bumped by hand is one line that gets forgotten -- and a comment
+# saying it does not matter is one more thing to keep true.
 if [ -n "${1:-}" ]; then
   want="${1#v}"
   got=$(sed -n '/^\[workspace.package\]/,/^\[/p' Cargo.toml \
