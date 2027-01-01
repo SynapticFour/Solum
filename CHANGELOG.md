@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- **Security: a composition id could lead into another patient's record.** With Track B on, a user with `solum:cdr:read` and one consenting patient could ask for `…/composition/..%5C..%5C<other EHR>%5Ccomposition%5C<id>` and read that document. `/` was escaped, `\\` was not, and URL libraries read it as `/`. The log named the consenting patient. Every id is now one fully escaped path segment. Look for `%5C` or `\\` in the `object` field of `data.read` events.
+- **Security: a composition id could lead into another patient's record.** With Track B on, a user with `solum:cdr:read` and one consenting patient could ask for `…/composition/..%5C..%5C<other EHR>%5Ccomposition%5C<id>` and read that document. `/` was escaped, `\` was not, and URL libraries read it as `/`. The log named the consenting patient. Every id is now one fully escaped path segment. Look for `%5C` or `\` in the `object` field of `data.read` events.
 - **Security: the end of another reference counted as the patient.** For patient `1`, Solum accepted `Patient/42/_history/1` and `Patient/site-b/1` as theirs. The whole reference has to match now: the id, `Patient/<id>`, or an absolute URL that ends in it.
 
 ## [0.1.6] - 2026-12-26
