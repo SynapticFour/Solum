@@ -74,6 +74,8 @@ pub enum OpenEhrError {
     AqlRejected,
     #[error("AQL cannot be limited to the consented subject: {0}")]
     AqlNotScopable(&'static str),
+    #[error("an id in the path is empty or a dot segment")]
+    InvalidId,
     #[error("EHRbase HTTP error: {0}")]
     Http(String),
     #[error("EHRbase returned status {status}: {body}")]
@@ -228,7 +230,7 @@ impl EhrbaseClient {
     pub async fn example_composition(&self, template_id: &str) -> Result<Value, OpenEhrError> {
         let url = self.openehr_url(&format!(
             "definition/template/adl1.4/{}/example",
-            urlencoding_path(template_id)
+            path_segment(template_id)?
         ));
         let res = self
             .get(&url)
@@ -252,7 +254,7 @@ impl EhrbaseClient {
             "{}?format=FLAT",
             self.openehr_url(&format!(
                 "definition/template/adl1.4/{}/example",
-                urlencoding_path(template_id)
+                path_segment(template_id)?
             ))
         );
         let res = self
@@ -277,7 +279,7 @@ impl EhrbaseClient {
         ehr_id: &str,
         composition: &Value,
     ) -> Result<CompositionCommit, OpenEhrError> {
-        let url = self.openehr_url(&format!("ehr/{ehr_id}/composition"));
+        let url = self.openehr_url(&format!("ehr/{}/composition", path_segment(ehr_id)?));
         let res = self
             .post(&url)
             .header("Content-Type", "application/json")
@@ -325,7 +327,7 @@ impl EhrbaseClient {
     ) -> Result<CompositionCommit, OpenEhrError> {
         let url = format!(
             "{}?templateId={}&format=FLAT",
-            self.openehr_url(&format!("ehr/{ehr_id}/composition")),
+            self.openehr_url(&format!("ehr/{}/composition", path_segment(ehr_id)?)),
             urlencoding_query(template_id)
         );
         let res = self
@@ -365,8 +367,9 @@ impl EhrbaseClient {
         composition_uid: &str,
     ) -> Result<Value, OpenEhrError> {
         let url = self.openehr_url(&format!(
-            "ehr/{ehr_id}/composition/{}",
-            urlencoding_path(composition_uid)
+            "ehr/{}/composition/{}",
+            path_segment(ehr_id)?,
+            path_segment(composition_uid)?
         ));
         let res = self
             .get(&url)
@@ -466,13 +469,21 @@ pub struct CompositionCommit {
     pub body: Value,
 }
 
-fn urlencoding_path(s: &str) -> String {
-    // Composition UIDs contain `::` — encode for path safety.
-    s.replace('%', "%25")
-        .replace('/', "%2F")
-        .replace(':', "%3A")
-        .replace('?', "%3F")
-        .replace('#', "%23")
+/// One path segment. Everything but unreserved characters is percent-encoded: URL
+/// parsers read `\` as `/` and drop tabs, so a list of characters to escape is
+/// not enough. `.` and `..` cannot be escaped and are refused.
+fn path_segment(s: &str) -> Result<String, OpenEhrError> {
+    if matches!(s, "" | "." | "..") {
+        return Err(OpenEhrError::InvalidId);
+    }
+    Ok(s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                char::from(b).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect())
 }
 
 fn urlencoding_query(s: &str) -> String {
@@ -527,6 +538,29 @@ mod tests {
         Json, Router,
     };
     use std::net::SocketAddr;
+
+    #[test]
+    fn an_id_stays_one_path_segment() {
+        assert_eq!(path_segment("a::b::1").unwrap(), "a%3A%3Ab%3A%3A1");
+        let base = "http://ehr.test/rest/ehr/own/composition/";
+        for id in [
+            "..\\..\\x",
+            "../../x",
+            "..\t\\x",
+            "%2e%2e/x",
+            "a?b#c",
+            " x",
+            "ä",
+        ] {
+            let url = reqwest::Url::parse(&format!("{base}{}", path_segment(id).unwrap())).unwrap();
+            assert!(url.as_str().starts_with(base), "{id}: {url}");
+            assert_eq!(url.path_segments().unwrap().count(), 5, "{id}: {url}");
+            assert!(url.query().is_none() && url.fragment().is_none());
+        }
+        for id in ["", ".", ".."] {
+            assert!(path_segment(id).is_err());
+        }
+    }
 
     #[test]
     fn scaffold_disabled_by_default() {
