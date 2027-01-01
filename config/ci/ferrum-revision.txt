@@ -1,5 +1,5 @@
 # Git revision on https://github.com/SynapticFour/Ferrum.git
 # Must match the `ferrum-core` rev in crates/crypto/Cargo.toml.
 # Use the full commit SHA; bump in a dedicated PR (same pattern as Ferrum Lab Kit).
-# Current pin: Ferrum tag v0.5.22 (2026-12-31).
-b1ab0e9ac98d105becd4a15617e4eb5b07a9906d
+# Current pin: Ferrum tag v0.5.23 (2027-01-01).
+f247005833074e46f57029f67e2f425d27abbba8
