@@ -27,12 +27,20 @@ pub fn fhir_resource_belongs_to_subject(
         })
 }
 
+/// The whole reference must name the subject: the bare id, `Patient/<id>`, or an
+/// absolute URL that ends in it. Comparing only the last segment would take
+/// `Patient/42/_history/1` for patient `1`.
 fn reference_matches_subject(reference: &str, subject: &str) -> bool {
-    if reference == subject {
-        return true;
+    let Some(before) = reference.strip_suffix(subject) else {
+        return false;
+    };
+    match before.strip_suffix("Patient/") {
+        Some("") => true,
+        Some(base) => {
+            base.ends_with('/') && (base.starts_with("https://") || base.starts_with("http://"))
+        }
+        None => before.is_empty(),
     }
-    let tail = reference.rsplit('/').next().unwrap_or(reference);
-    tail == subject || reference == format!("Patient/{subject}")
 }
 
 #[cfg(test)]
@@ -76,6 +84,34 @@ mod tests {
             &r,
             "patient/99"
         ));
+    }
+
+    #[test]
+    fn the_usual_ways_to_name_a_patient() {
+        for reference in ["42", "Patient/42", "https://ehr.test/fhir/Patient/42"] {
+            let r = json!({"resourceType": "Observation", "subject": {"reference": reference}});
+            assert!(
+                fhir_resource_belongs_to_subject("Observation", "x", &r, "42"),
+                "{reference}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_end_of_another_reference_is_not_the_subject() {
+        for reference in [
+            "Patient/42/_history/1",
+            "https://ehr.test/fhir/Patient/42/_history/1",
+            "Patient/site-b/1",
+            "Group/1",
+            "Observation/1",
+        ] {
+            let r = json!({"resourceType": "Observation", "subject": {"reference": reference}});
+            assert!(
+                !fhir_resource_belongs_to_subject("Observation", "x", &r, "1"),
+                "{reference}"
+            );
+        }
     }
 
     #[test]

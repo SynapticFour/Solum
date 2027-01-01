@@ -1052,9 +1052,9 @@ async fn spawn_mock_ehrbase() -> SocketAddr {
         )
     }
     async fn get_comp(
-        axum::extract::Path((_e, uid)): axum::extract::Path<(String, String)>,
+        axum::extract::Path((ehr_id, uid)): axum::extract::Path<(String, String)>,
     ) -> impl axum::response::IntoResponse {
-        Json(serde_json::json!({ "uid": { "value": uid } }))
+        Json(serde_json::json!({ "uid": { "value": uid }, "ehr_id": ehr_id }))
     }
 
     let app = Router::new()
@@ -2060,6 +2060,51 @@ async fn ehr_and_aql_stay_with_their_patient() {
     assert_eq!(post("/v1/cdr/aql", "pat-a", escape).await.0, 400);
     let audit = std::fs::read_to_string(dir.path().join("audit.jsonl")).unwrap();
     assert!(audit.contains("cdr.aql.executed"));
+}
+
+#[tokio::test]
+async fn a_composition_id_cannot_leave_the_patients_record() {
+    let mock = spawn_mock_ehrbase().await;
+    let token = "composition-path";
+    let (addr, _dir) =
+        spawn_ephemeral_sidecar_with_ehrbase(token, format!("http://{mock}/ehrbase")).await;
+    grant_care_provision_for(&addr.to_string(), token, "pat-a", None).await;
+    let ehr = call(
+        addr,
+        token,
+        reqwest::Method::POST,
+        "/v1/cdr/ehr",
+        "pat-a",
+        serde_json::json!({}),
+    )
+    .await;
+    let own = ehr.1["ehr_id"].as_str().unwrap().to_string();
+    let read = |uid: &'static str| {
+        let path = format!("/v1/cdr/ehr/{own}/composition/{uid}");
+        async move {
+            call(
+                addr,
+                token,
+                reqwest::Method::GET,
+                &path,
+                "pat-a",
+                Value::Null,
+            )
+            .await
+        }
+    };
+    let (status, body) = read("bbbb%3A%3Alocal%3A%3A1").await;
+    assert_eq!((status, &body["ehr_id"]), (200, &Value::from(own.as_str())));
+    assert_eq!(body["uid"]["value"], "bbbb::local::1");
+    for uid in [
+        "..%5C..%5Cehr-b%5Ccomposition%5Csecret",
+        "..%2F..%2Fehr-b%2Fcomposition%2Fsecret",
+        "%2e%2e%5C%2e%2e%5Cehr-b%5Ccomposition%5Csecret",
+        "..%09%5C..%5Cehr-b%5Ccomposition%5Csecret",
+    ] {
+        let (_, body) = read(uid).await;
+        assert_ne!(body["ehr_id"], "ehr-b", "{uid}: {body}");
+    }
 }
 
 #[tokio::test]

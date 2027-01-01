@@ -1552,6 +1552,14 @@ fn map_openehr_err(err: OpenEhrError) -> Response {
             }),
         )
             .into_response(),
+        OpenEhrError::InvalidId => (
+            StatusCode::BAD_REQUEST,
+            Json(ErrorBody {
+                error: "bad_request".into(),
+                message: err.to_string(),
+            }),
+        )
+            .into_response(),
         OpenEhrError::Status { status, body } => (
             StatusCode::BAD_GATEWAY,
             Json(ErrorBody {
