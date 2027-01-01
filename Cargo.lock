@@ -1584,8 +1584,8 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "ferrum-core"
-version = "0.5.25"
-source = "git+https://github.com/SynapticFour/Ferrum.git?rev=c1043515d8b1b6b476af33e4c3c6e4c2663f479d#c1043515d8b1b6b476af33e4c3c6e4c2663f479d"
+version = "0.5.26"
+source = "git+https://github.com/SynapticFour/Ferrum.git?rev=650f00b153a47791b15f3303026777660e8e50dd#650f00b153a47791b15f3303026777660e8e50dd"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1618,8 +1618,8 @@ dependencies = [
 
 [[package]]
 name = "ferrum-storage"
-version = "0.5.25"
-source = "git+https://github.com/SynapticFour/Ferrum.git?rev=c1043515d8b1b6b476af33e4c3c6e4c2663f479d#c1043515d8b1b6b476af33e4c3c6e4c2663f479d"
+version = "0.5.26"
+source = "git+https://github.com/SynapticFour/Ferrum.git?rev=650f00b153a47791b15f3303026777660e8e50dd#650f00b153a47791b15f3303026777660e8e50dd"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3668,7 +3668,7 @@ dependencies = [
 
 [[package]]
 name = "solum-audit"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "chrono",
  "serde",
@@ -3679,7 +3679,7 @@ dependencies = [
 
 [[package]]
 name = "solum-auth-verify"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.4.3",
@@ -3695,7 +3695,7 @@ dependencies = [
 
 [[package]]
 name = "solum-chain"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "serde",
  "serde_json",
@@ -3707,14 +3707,14 @@ dependencies = [
 
 [[package]]
 name = "solum-connectors"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "thiserror 1.0.69",
 ]
 
 [[package]]
 name = "solum-consent"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "chrono",
  "serde",
@@ -3729,7 +3729,7 @@ dependencies = [
 
 [[package]]
 name = "solum-core"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "assert_cmd",
  "chrono",
@@ -3753,7 +3753,7 @@ dependencies = [
 
 [[package]]
 name = "solum-crypto"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "aws-sdk-kms",
  "aws-smithy-mocks",
@@ -3771,7 +3771,7 @@ dependencies = [
 
 [[package]]
 name = "solum-example-ferrum-companion"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "crypt4gh",
  "ferrum-storage",
@@ -3784,7 +3784,7 @@ dependencies = [
 
 [[package]]
 name = "solum-example-fhir-ips-export"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "serde_json",
  "solum-fhir",
@@ -3792,7 +3792,7 @@ dependencies = [
 
 [[package]]
 name = "solum-fhir"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "serde",
  "serde_json",
@@ -3804,7 +3804,7 @@ dependencies = [
 
 [[package]]
 name = "solum-identity"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "serde",
  "serde_json",
@@ -3815,7 +3815,7 @@ dependencies = [
 
 [[package]]
 name = "solum-openehr"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "axum",
  "reqwest",
@@ -3827,7 +3827,7 @@ dependencies = [
 
 [[package]]
 name = "solum-profiles"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "serde",
  "serde_json",
@@ -3838,7 +3838,7 @@ dependencies = [
 
 [[package]]
 name = "solum-sidecar"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "axum",
  "base64 0.22.1",
